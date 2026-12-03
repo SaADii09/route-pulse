@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "project_name": "route-pulse",
+  "project_title": "RoutePulse — Rust Spatial OSM Router, VRP & Disruption Simulator",
+  "project_path": "C:/Users/saada/Documents/projects-27/route-pulse",
+  "overall_status": "ready_for_agent",
+  "current_step": 0,
+  "last_updated": "2026-12-03T16:22:00+05:00",
+  "updated_by": "orchestrator_setup",
+  "steps": [
+    { "step": 0, "name": "Environment & Toolchain Verification", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 1, "name": "Monorepo Scaffold & Env Templates", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 2, "name": "Rust Spatial Graph, A*/VRP & Closure Engine", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 3, "name": "Axum Routing & Isochrone API", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 4, "name": "Static vs Dynamic Latency Benchmark", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 5, "name": "Python Open-Meteo Disruption Simulator & Pytest", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 6, "name": "Next.js Map Console & Cold-Start Banner", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 7, "name": "Full Self-Test Suite & Playwright E2E", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 8, "name": "GitHub Actions CI & Acceptance Check", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 9, "name": "Free-First Deploy Manifests & Optional AWS IaC", "status": "pending", "evidence_commands": [], "notes": "" }
+  ],
+  "test_results": {},
+  "benchmark_summary": { "results_file": "benchmarks/results.json", "status": "not_run" },
+  "fallbacks_used": [],
+  "blockers": []
+}
