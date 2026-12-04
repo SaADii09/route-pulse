@@ -5,8 +5,6 @@
 // - current closures (from the disruptions service)
 // - benchmark card rows (p50/p95/p99)
 
-import type { Node } from "./public/svg-map";
-
 // Types matching the web page rendering needs
 
 export interface RouteResult {

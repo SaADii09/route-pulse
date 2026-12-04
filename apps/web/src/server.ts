@@ -169,11 +169,15 @@ async function fetchUpstream(
   const headers = new Headers(request.headers);
   headers.delete("host");
 
-  const upstreamRes = await fetch(upstreamUrl.toString(), {
+  // exactOptionalPropertyTypes: true forbids passing `body: undefined`, so only
+  // forward the property when the incoming request actually carried a body.
+  const requestInit: RequestInit = {
     method: request.method,
     headers,
-    body,
-  });
+    ...(body !== undefined ? { body } : {}),
+  };
+
+  const upstreamRes = await fetch(upstreamUrl.toString(), requestInit);
 
   return upstreamRes;
 }

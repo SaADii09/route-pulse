@@ -63,7 +63,6 @@ function renderMapLibre(
     script.src = "https://cdn.jsdelivr.net/npm/maplibre-gl@^3.0.0/dist/maplibre-gl.js";
     script.crossOrigin = "anonymous";
     script.onload = () => {
-      // @ts-ignore - maplibgl types are declared after script load
       renderMapLibre(nodes, routeNodeIds, closureEdgeIds, container);
     };
     script.onerror = () => {
@@ -88,7 +87,6 @@ function renderMapLibre(
   }
 
   // Initialize MapGL map
-  // @ts-ignore - maplibgl namespace
   const map = new maplibgl.Map({
     container,
     style: "https://api.maptiler.com/maps/basic-v2/style.json?key=MapTilerKey",
@@ -187,7 +185,6 @@ function renderMapLibre(
           "marker-symbol": i === 0 ? "triangle" : "circle",
         },
       };
-      // @ts-ignore
       map.addLayer(markerLayer);
     })
 
@@ -265,7 +262,7 @@ function renderSVG(
       routePath.setAttribute("d", `M${pathData}`);
       routePath.setAttribute("fill", "none");
       routePath.setAttribute("stroke", "#0066ff");
-      routePath.setAttribute("stroke-width", 3);
+      routePath.setAttribute("stroke-width", String(3));
       svg.appendChild(routePath);
     }
 
@@ -277,7 +274,7 @@ function renderSVG(
       );
       marker.setAttribute("cx", x.toString());
       marker.setAttribute("cy", y.toString());
-      marker.setAttribute("r", 4);
+      marker.setAttribute("r", String(4));
       marker.setAttribute("fill", i === 0 ? "#ff0000" : "#ffff00"); // start/end
       svg.appendChild(marker);
     });
@@ -291,7 +288,7 @@ function renderSVG(
     );
     marker.setAttribute("cx", "100"); // placeholder - in real impl, compute from edge
     marker.setAttribute("cy", "100");
-    marker.setAttribute("r", 3);
+    marker.setAttribute("r", String(3));
     marker.setAttribute("fill", "#dc3545");
     marker.setAttribute("opacity", "0.8");
     // Add as text label instead for SVG

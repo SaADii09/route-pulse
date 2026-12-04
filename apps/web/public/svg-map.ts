@@ -74,7 +74,7 @@ export function renderSVGMap(
       properPath.setAttribute("d", `M${pathData}`);
       properPath.setAttribute("fill", "none");
       properPath.setAttribute("stroke", "#0066ff");
-      properPath.setAttribute("stroke-width", 3);
+      properPath.setAttribute("stroke-width", String(3));
       svg.appendChild(properPath);
     }
 
@@ -83,7 +83,7 @@ export function renderSVGMap(
       const marker = document.createElementNS("http://www.w3.org/2000/svg", "circle");
       marker.setAttribute("cx", x.toString());
       marker.setAttribute("cy", y.toString());
-      marker.setAttribute("r", 5);
+      marker.setAttribute("r", String(5));
       marker.setAttribute("fill", i === 0 ? "#ff0000" : "#10b981"); // start green/red end
       svg.appendChild(marker);
     });
@@ -107,7 +107,7 @@ export function renderSVGMap(
     );
     circle.setAttribute("cx", markerX.toString());
     circle.setAttribute("cy", markerY.toString());
-    circle.setAttribute("r", 4);
+    circle.setAttribute("r", String(4));
     circle.setAttribute("fill", "#dc3545");
     circle.setAttribute("opacity", "0.8");
     svg.appendChild(circle);
