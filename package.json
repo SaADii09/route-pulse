@@ -5,7 +5,7 @@
   "type": "module",
   "workspaces": ["packages/*", "services/*", "apps/*", "benchmarks"],
   "scripts": {
-    "lint": "bunx tsc --noEmit -p tsconfig.base.json",
+    "lint": "bunx tsc --noEmit -p tsconfig.json",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test packages services apps benchmarks scripts",
     "build": "echo \"build: no emit targets yet - Task 12 defines the build pipeline (bun run --filter '*' build)\"",
