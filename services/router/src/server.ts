@@ -131,18 +131,45 @@ export function createRouter(config: RouterConfig): RouterHandle {
     const body = await parseJsonObject(ctx.request);
     const depot = parseNodeId(body, "depot", graph.nodeCount);
     const targets = parseNodeIdArray(body, "targets", graph.nodeCount, 1);
-    // Accepted and validated per the API contract; the current core vrp
-    // engine solves the single-vehicle tour and does not take these yet.
-    parseOptionalPositiveInt(body, "vehicles");
-    parseOptionalPositiveInt(body, "capacity");
+    // Optional fleet parameters. Both are validated here (absent, or a
+    // positive integer); anything else is a 400 before the engine runs.
+    const vehicles = parseOptionalPositiveInt(body, "vehicles");
+    const capacity = parseOptionalPositiveInt(body, "capacity");
 
     let result: VrpResult;
     try {
-      result = vrp(graph, depot, targets);
+      // Forward the fleet parameters only when the request carries them.
+      // The three-argument call must stay bit-identical to the legacy
+      // single-vehicle path, so an absent value is omitted rather than
+      // passed as undefined; core itself defaults vehicles to 1 and
+      // capacity to unbounded. `capacity` is positional and cannot travel
+      // without a vehicle count, so a capacity-only request passes core's
+      // default fleet of 1 explicitly — identical to omitting it.
+      if (capacity === undefined) {
+        result =
+          vehicles === undefined
+            ? vrp(graph, depot, targets)
+            : vrp(graph, depot, targets, vehicles);
+      } else if (vehicles === undefined) {
+        result = vrp(graph, depot, targets, 1, capacity);
+      } else {
+        result = vrp(graph, depot, targets, vehicles, capacity);
+      }
     } catch (error) {
-      // After the validation above the only core throw left is an
-      // unreachable leg — surface it as a typed 404, not a 500.
+      // Core failures here are request-shaped, never server faults: surface
+      // the engine's own message with a typed status, no 500 and no stack.
       const message = error instanceof Error ? error.message : String(error);
+      // An infeasible fleet (distinct targets exceed vehicles * capacity)
+      // is a bad request, not a missing path: the caller asked for a split
+      // the capacity cannot serve, so 400 invalid_request and the engine's
+      // real message, distinct from the 404 no_path an unreachable leg
+      // earns below.
+      if (message.includes("capacity too small")) {
+        return Response.json(
+          { error: "invalid_request", message },
+          { status: 400 }
+        );
+      }
       return Response.json(
         { error: "no_path", message },
         { status: 404 }

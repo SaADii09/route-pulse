@@ -11,6 +11,7 @@ import {
   bundledGraph,
   createGraph,
   finalize,
+  vrp,
   type RoadGraph,
 } from "@route-pulse/core";
 import { createRouter } from "../src/server";
@@ -369,6 +370,110 @@ describe("POST /v1/vrp", () => {
       const res = await postJson(base, "/v1/vrp", body);
       expect(res.status).toBe(400);
       expect((await bodyOf(res))["error"]).toBe("invalid_request");
+    }
+  });
+
+  it("forwards vehicles/capacity: the depot appears vehicles+1 times and legs sum to the total", async () => {
+    const targets = [1, 2, 3, 4];
+    const res = await postJson(base, "/v1/vrp", {
+      depot: 0,
+      targets,
+      vehicles: 2,
+      capacity: 2,
+    });
+    expect(res.status).toBe(200);
+    const body = await bodyOf(res);
+    const order = body["order"] as number[];
+    const legs = body["legs"] as number[];
+
+    // Two routes are concatenated over the shared depot: 2 route starts plus
+    // one final shared return, so the depot appears 3 times — more than the
+    // twice of a single closed tour.
+    expect(order.filter((n) => n === 0).length).toBe(3);
+    expect(order[0]).toBe(0);
+    expect(order[order.length - 1]).toBe(0);
+    // Every distinct target exactly once, nothing extra.
+    expect([...order.filter((n) => n !== 0)].sort((a, b) => a - b)).toEqual([
+      ...targets,
+    ]);
+    expect(legs.length).toBe(order.length - 1);
+    let sum = 0;
+    for (const leg of legs) sum += leg;
+    expect(sum).toBe(body["total_cost_ms"] as number);
+    expect(Number.isSafeInteger(body["total_cost_ms"])).toBe(true);
+  });
+
+  it("capacity without vehicles still solves a single-vehicle tour", async () => {
+    const legacy = await postJson(base, "/v1/vrp", { depot: 0, targets: [1, 2] });
+    expect(legacy.status).toBe(200);
+    const legacyText = await legacy.text();
+
+    const capOnly = await postJson(base, "/v1/vrp", {
+      depot: 0,
+      targets: [1, 2],
+      capacity: 2,
+    });
+    expect(capOnly.status).toBe(200);
+    const capText = await capOnly.text();
+    // Omitting `vehicles` must not split the fleet: one closed tour.
+    const order = (JSON.parse(capText) as JsonObject)["order"] as number[];
+    expect(order.filter((n) => n === 0).length).toBe(2);
+    // And byte-identical to the legacy three-argument call.
+    expect(capText).toBe(legacyText);
+  });
+
+  it("vehicles: 1 with no capacity is byte-identical to the request without vehicles", async () => {
+    const without = await postJson(base, "/v1/vrp", { depot: 0, targets: [1, 2, 3] });
+    expect(without.status).toBe(200);
+    const withOne = await postJson(base, "/v1/vrp", {
+      depot: 0,
+      targets: [1, 2, 3],
+      vehicles: 1,
+    });
+    expect(withOne.status).toBe(200);
+    // Legacy compatibility is pinned through the HTTP layer: same bytes.
+    expect(await withOne.text()).toBe(await without.text());
+  });
+
+  it("infeasible capacity returns 400 invalid_request carrying the engine's real message", async () => {
+    // Read the engine's own message for this exact request straight from core,
+    // so the HTTP layer is proven to forward it rather than paraphrase it.
+    let engineMessage: string | undefined;
+    try {
+      vrp(graph, 0, [1, 2, 3], 1, 1);
+    } catch (error) {
+      engineMessage = error instanceof Error ? error.message : String(error);
+    }
+
+    const res = await postJson(base, "/v1/vrp", {
+      depot: 0,
+      targets: [1, 2, 3],
+      vehicles: 1,
+      capacity: 1,
+    });
+    // A request-feasibility failure is a bad request, never a 500 and never
+    // the 404 no_path that an unreachable leg earns.
+    expect(res.status).toBe(400);
+    const text = await res.text();
+    const body = JSON.parse(text) as JsonObject;
+    expect(body["error"]).toBe("invalid_request");
+    expect(body["message"]).toBe(engineMessage);
+    expect(engineMessage).toContain("capacity too small");
+    expect(text).not.toContain("    at "); // no stack trace in the body
+  });
+
+  it("vehicles 0 / capacity -1 are 400 from request validation, before the engine", async () => {
+    const cases: JsonObject[] = [
+      { depot: 0, targets: [1], vehicles: 0 },
+      { depot: 0, targets: [1], capacity: -1 },
+    ];
+    for (const body of cases) {
+      const res = await postJson(base, "/v1/vrp", body);
+      expect(res.status).toBe(400);
+      const parsed = await bodyOf(res);
+      expect(parsed["error"]).toBe("invalid_request");
+      // The routes.ts validator message, not the engine's.
+      expect(parsed["message"]).toMatch(/^field "(vehicles|capacity)" must be a positive integer when present$/);
     }
   });
 });
