@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "generated_at": "2026-12-04T23:52:49.942Z",
+  "graph": {
+    "nodes": 1936,
+    "edges": 7744
+  },
+  "environment": {
+    "os": "win32",
+    "cpu": "Intel(R) Core(TM) i7-7820HQ CPU @ 2.90GHz",
+    "bun_version": "1.4.5",
+    "arch": "x64"
+  },
+  "query_count": 1200,
+  "static_ms": {
+    "p50": 0,
+    "p95": 1,
+    "p99": 1,
+    "mean": 0.29,
+    "min": 0,
+    "max": 2
+  },
+  "dynamic_ms": {
+    "p50": 0,
+    "p95": 1,
+    "p99": 1,
+    "mean": 0.39,
+    "min": 0,
+    "max": 2
+  },
+  "delta_ms": {
+    "p50": 0,
+    "p95": 0,
+    "p99": 0
+  },
+  "reference_ranges": {
+    "osrm_ms": [
+      1,
+      5
+    ],
+    "valhalla_ms": [
+      20,
+      80
+    ]
+  }
+}
