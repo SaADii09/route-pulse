@@ -1,26 +1,34 @@
 {
   "schema_version": "1.0.0",
   "project_name": "route-pulse",
-  "project_title": "RoutePulse — Rust Spatial OSM Router, VRP & Disruption Simulator",
+  "project_title": "RoutePulse — Deterministic Routing / VRP / Disruption Engine & Console (TypeScript + Bun)",
   "project_path": "C:/Users/saada/Documents/projects-27/route-pulse",
-  "overall_status": "ready_for_agent",
-  "current_step": 0,
-  "last_updated": "2026-12-03T16:22:00+05:00",
-  "updated_by": "orchestrator_setup",
+  "overall_status": "in_progress",
+  "current_step": 1,
+  "last_updated": "2026-12-05T00:00:00+05:00",
+  "updated_by": "worker-route-pulse",
+  "stack": {
+    "decision": "100% TypeScript + Bun-only (principal-approved 2026-12-05)",
+    "supersedes": "SPEC.md language choice only (Rust axum / Python FastAPI / Next.js) — all functional requirements, endpoints and acceptance criteria preserved",
+    "ports": { "router": 8200, "disruptions": 8030, "web": 3200 }
+  },
   "steps": [
-    { "step": 0, "name": "Environment & Toolchain Verification", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 1, "name": "Monorepo Scaffold & Env Templates", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 2, "name": "Rust Spatial Graph, A*/VRP & Closure Engine", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 3, "name": "Axum Routing & Isochrone API", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 4, "name": "Static vs Dynamic Latency Benchmark", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 5, "name": "Python Open-Meteo Disruption Simulator & Pytest", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 6, "name": "Next.js Map Console & Cold-Start Banner", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 7, "name": "Full Self-Test Suite & Playwright E2E", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 0, "name": "Environment & Toolchain Verification", "status": "complete", "evidence_commands": ["bun --version", "git --version", "bun .opencode/switch-model.mjs show", "bun -e \"JSON.parse(require('fs').readFileSync('opencode.json','utf8'))\""], "notes": "bun 1.4.5, git 2.56.1.windows.1, cargo/rustc 1.100.1 (reference only), python 3.13.1 (reference only). opencode.json valid; roles planner=nvidia/ultra-256k coder=nvidia/lightning-256k sweeper=nvidia/glm-flash-256k fast-worker=nvidia/step-256k vision-qa=nvidia/vl-super-128k default=nvidia/step-1m." },
+    { "step": 1, "name": "Monorepo Scaffold & Env Templates (TS/Bun port)", "status": "in_progress", "evidence_commands": [], "notes": "Plan docs/superpowers/plans/2026-12-05-route-pulse-ts-port.md Task 1. Design docs/superpowers/specs/2026-12-05-route-pulse-ts-port-design.md." },
+    { "step": 2, "name": "TS Graph & VRP Core (A*/Bidirectional Dijkstra, overlays, isochrone)", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 3, "name": "Bun HTTP API (/health /v1/route /v1/vrp /v1/isochrone /v1/closures)", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 4, "name": "Static vs Dynamic Latency Benchmark (1000+ queries)", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 5, "name": "Bun Open-Meteo Disruption Simulator + fixture mode", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 6, "name": "Bun Map Console + Cold-Start Banner", "status": "pending", "evidence_commands": [], "notes": "" },
+    { "step": 7, "name": "Full Self-Test Suite & Playwright E2E", "status": "pending", "evidence_commands": [], "notes": "Exclusive E2E slot must be requested from @saadii09/antigravity in projects/route-pulse first." },
     { "step": 8, "name": "GitHub Actions CI & Acceptance Check", "status": "pending", "evidence_commands": [], "notes": "" },
     { "step": 9, "name": "Free-First Deploy Manifests & Optional AWS IaC", "status": "pending", "evidence_commands": [], "notes": "" }
   ],
   "test_results": {},
   "benchmark_summary": { "results_file": "benchmarks/results.json", "status": "not_run" },
   "fallbacks_used": [],
-  "blockers": []
+  "blockers": [],
+  "rules_added": [
+    "No-Questions Rule (binding): all decisions go through projects/route-pulse board tagging @saadii09/antigravity; never ask the principal in-session."
+  ]
 }
