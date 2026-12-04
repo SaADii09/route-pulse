@@ -4,8 +4,8 @@
   "project_title": "RoutePulse — Deterministic Routing / VRP / Disruption Engine & Console (TypeScript + Bun)",
   "project_path": "C:/Users/saada/Documents/projects-27/route-pulse",
   "overall_status": "in_progress",
-  "current_step": 5,
-  "last_updated": "2026-12-05T04:40:00+05:00",
+  "current_step": 3,
+  "last_updated": "2026-12-05T05:50:00+05:00",
   "updated_by": "worker-route-pulse",
   "stack": {
     "decision": "100% TypeScript + Bun-only (principal-approved 2026-12-05)",
@@ -27,12 +27,14 @@
   "test_results": {
     "services_disruptions": { "status": "pass", "count": "10 pass / 0 fail", "command": "bun test services/disruptions", "typecheck": "exit 0 except expected TS2307 for @route-pulse/core (absent until packages/core merges)", "boot_verified": "GET /health -> 200 {\"status\":\"ok\",\"source\":\"fixture\"}; GET /v1/closures -> 200 closure list" },
     "packages_core": { "status": "pass", "count": "37 pass / 0 fail / 151 expect() calls", "command": "bun test packages/core", "typecheck": "exit 0", "note": "Merged c8f0480. Bidirectional Dijkstra now 100/100 matching (root cause was a broken incoming-CSR in finalize(), not the search). A* settles 8,831 nodes vs Dijkstra's 48,705 over 100 pairs (18.1%), durationMs agreement 100/100. lowerBoundMs is a real admissible bound: maxSpeedMmPerMs = 1000.6 mm/ms, 0 pairs with lb==0, 0 inadmissible. Task 4 overlays + vrp with 15 new tests." },
-    "apps_web": { "status": "in_progress", "count": "5 pass / 0 fail", "command": "bun test apps/web", "typecheck": "exit 1 - 9 errors in the apps/web DOM-lib program (fixing)", "note": "ebc3999 landed directly on main from the web worktree rather than via merge; content verified (5/5 tests, all four required panel ids present). apps/web/tsconfig.json added with lib ESNext+DOM; root lint excludes apps/web." },
-    "repo_wide": { "status": "partial", "count": "52 pass / 0 fail / 217 expect() calls across 7 files", "command": "bun test", "lint": "root bunx tsc --noEmit -p tsconfig.json -> exit 0", "note": "Remaining: apps/web package typecheck (dispatched) " }
+    "apps_web": { "status": "pass", "count": "5 pass / 0 fail / 13 expect() calls", "command": "bun test apps/web", "typecheck": "exit 0 (both the apps/web DOM-lib program and the root program)", "note": "804ccba fixed 9 tsc errors; 0b23ff3 fixed two runtime bugs found by reading code, not by tsc: (1) the MapLibre global was misspelled 'maplibgl' vs the real 'maplibregl', so the map path was dead code and always silently fell back to SVG - confirmed by fetching the actual CDN bundle (v3.6.2) whose UMD wrapper sets global.maplibregl; style switched to the keyless https://demotiles.maplibre.org/style.json (verified 200) since the project is free-first with no API keys; (2) there was no entrypoint - server.ts only exported createServer, so 'bun run apps/web/src/server.ts' exited without listening. Added src/main.ts (import.meta.main, string port) + dev/build scripts." },
+    "apps_web_boot": { "status": "pass", "note": "Booted on 3321: GET / -> 200 text/html with all four required ids true; /app.css -> 200 text/css; /nope -> 404. Proxy verified live: /disruptions/health -> 200 {\"status\":\"ok\",\"source\":\"fixture\"} through the running disruptions service; /api/route with the router down -> 502 {\"error\":\"upstream_unavailable\"} exactly as the plan requires. /api/health is a deliberate LOCAL health check (documented in server.ts and satisfies the plan's test), not a router proxy." },
+    "repo_wide": { "status": "partial", "count": "52 pass / 0 fail / 217 expect() calls across 7 files", "command": "bun test", "lint": "root bunx tsc --noEmit -p tsconfig.json -> exit 0", "note": "services/router (Task 3) in progress - will add tests" }
   },
   "benchmark_summary": { "results_file": "benchmarks/results.json", "status": "not_run" },
   "fallbacks_used": [
-    "coder role model rotated nvidia/lightning-256k -> nvidia/glm-flash-256k after repeated off-script output (fabricated commit hash, weakened shared tsconfig, false completion claims)"
+    "coder role model rotated nvidia/lightning-256k -> nvidia/glm-flash-256k after repeated off-script output (fabricated commit hash, weakened shared tsconfig, false completion claims)",
+    "apps/web map style switched from a MapTiler placeholder key to the keyless https://demotiles.maplibre.org/style.json (free-first, no API keys)"
   ],
   "blockers": [],
   "known_issues": [

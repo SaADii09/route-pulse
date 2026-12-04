@@ -17,7 +17,7 @@ Ports: router `8200`, disruptions `8030`, web `3200`.
 | 3 | Bun HTTP API (`/health` `/v1/route` `/v1/vrp` `/v1/isochrone` `/v1/closures`) | `pending` | |
 | 4 | Static vs Dynamic Latency Benchmark (1000+ queries) | `pending` | `benchmarks/results.json` + `REPORT.md` |
 | 5 | Bun Open-Meteo Disruption Simulator + fixture mode | `complete` | `c6436a5` — 10/10, boots on 8030, `TS2307` for core now resolved by the core merge |
-| 6 | Bun Map Console + Cold-Start Banner | `partial` | `ebc3999` — 5/5 tests, four required panels verified; 9 `tsc` errors in the new DOM-lib program being fixed |
+| 6 | Bun Map Console + Cold-Start Banner | `complete` | `804ccba` + `0b23ff3` — 5/5 tests, both tsc programs exit 0, boots on 3200, both proxy paths verified live |
 | 7 | Full Self-Test Suite & Playwright E2E | `pending` | Exclusive E2E slot required first. |
 | 8 | GitHub Actions CI & Acceptance Check | `pending` | |
 | 9 | Free-First Deploy Manifests & Optional AWS IaC | `pending` | |
@@ -37,6 +37,7 @@ plan `docs/superpowers/plans/2026-12-05-route-pulse-ts-port.md`
 | 2026-12-05 | 2–4 | `c8f0480` core engine merged. `bun test packages/core` → **37 pass / 0 fail / 151 expect() calls**; `tsc` exit 0. Root cause of the bidirectional failure was a **broken incoming-CSR** (`finalize()` reordered edges into out-CSR order but `inEdgeStart/inEdgeEnd` were prefix sums over those same arrays — 757 of 761 sampled incoming slots held edges not pointing at `v`). A* settles 8,831 vs Dijkstra's 48,705 nodes over 100 pairs (18.1%), costs agree 100/100. `lowerBoundMs` is a real admissible bound (`maxSpeedMmPerMs` = 1000.6 mm/ms; 0 pairs inadmissible, 0 trivial). |
 | 2026-12-05 | repo | `bun test` → **52 pass / 0 fail / 217 expect() calls across 7 files**; root `bunx tsc --noEmit -p tsconfig.json` → exit 0 |
 | 2026-12-05 | 6 | `4752f9e` `apps/web/tsconfig.json` (lib `ESNext`+`DOM`) + root lint scoped to exclude `apps/web`; `coder` model rotated to `nvidia/glm-flash-256k` |
+| 2026-12-05 | 6 | `804ccba` 9 `tsc` errors fixed in the apps/web DOM-lib program; `0b23ff3` two runtime bugs fixed that the type-checker had hidden: the MapLibre global was misspelled `maplibgl` vs the real `maplibregl` (so the map path was dead code and always silently fell back to SVG — confirmed by fetching the actual v3.6.2 CDN bundle whose UMD wrapper sets `global.maplibregl`), and there was no entrypoint (`server.ts` exported only `createServer`). Added `src/main.ts` + `dev`/`build` scripts; style switched to the keyless `demotiles.maplibre.org`. Boot verified on 3321: `GET /` → 200 html w/ all four ids true, `/app.css` → 200, `/nope` → 404; proxy verified live — `/disruptions/health` → 200 `{"status":"ok","source":"fixture"}`, `/api/route` with the router down → 502 `{"error":"upstream_unavailable"}` |
 
 **Known issues carried forward** (full list in `PROGRESS.json` `known_issues`):
 
