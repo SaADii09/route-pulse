@@ -5,9 +5,11 @@
   },
   // Scope of the whole-repo `bun run lint` program.
   //
-  // Two deliberate exclusions, both with their own reason:
-  //   - apps/web/public/** : browser code (MapLibre + the SVG fallback) needs DOM globals.
-  //     `lib: ["ESNext"]` gives none, so it gets its own tsconfig with "lib": ["ESNext", "DOM"].
+  // Deliberate exclusions, each with its own reason:
+  //   - apps/web/** : the only package with browser code. It needs "lib": ["ESNext", "DOM"],
+  //     which the root's "lib": ["ESNext"] does not provide, and its src/ imports browser
+  //     modules from public/. apps/web/tsconfig.json is its own program and
+  //     `bun run --filter '*' typecheck` covers it.
   //   - e2e/** : Playwright specs need @playwright/test types, added in Task 13 with their own
   //     tsconfig. Path-arg-based `bun test` already excludes them from the unit-test program.
   "include": [
@@ -15,10 +17,8 @@
     "packages/*/test/**/*.ts",
     "services/*/src/**/*.ts",
     "services/*/test/**/*.ts",
-    "apps/web/src/**/*.ts",
-    "apps/web/test/**/*.ts",
     "benchmarks/src/**/*.ts",
     "scripts/**/*.ts"
   ],
-  "exclude": ["node_modules", "apps/web/public", "e2e", "dist"]
+  "exclude": ["node_modules", "apps/web", "e2e", "dist"]
 }

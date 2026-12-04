@@ -10,8 +10,13 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "target": "ESNext",
-    "lib": ["ESNext"],
+    "lib": ["ESNext", "DOM"],
     "types": ["bun"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  // apps/web is the only package with browser code. `lib: ["ESNext"]` gives no DOM
+  // globals (document, window, SVGElement, HTMLElement), so public/*.ts — the MapLibre
+  // renderer and the SVG fallback, which src/console.ts imports via "./public/svg-map" —
+  // needs this package's own program. The root lint program therefore excludes apps/web
+  // entirely and `bun run --filter '*' typecheck` covers it here instead.
+  "include": ["src/**/*.ts", "test/**/*.ts", "public/**/*.ts"]
 }
