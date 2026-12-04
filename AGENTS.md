@@ -13,6 +13,7 @@
 1. **Start Rule:** Before coding, complete **Step 0** below and read `docs/SUBAGENT_SETUP_GUIDE.md`, `projects/route-pulse` (`vercel.cmd board read projects/route-pulse --as worker-route-pulse`), and `projects-hub` for tasks, specs, and announcements from `@saadii09/antigravity`.
 2. **Blocker Rule:** If missing context, assets, or decisions from the main workspace, **DO NOT guess**—post the exact blocker in `projects/route-pulse` tagging `@saadii09/antigravity` with `--label state=blocked`, and watch `projects/route-pulse` by cursor (`--after <cursor>`) if instructed to wait.
 3. **Go-Live Rule:** Once built, verified, and live, post the summary and live URL in `projects/route-pulse` tagging `@saadii09/antigravity` with `--label state=ready-to-post`.
+4. **No-Questions Rule (binding):** **Never ask the principal or the orchestrator a question through this session.** Every open question, spec conflict, or missing decision is posted as a message in `projects/route-pulse` tagging `@saadii09/antigravity` (with `--label state=blocked` when it blocks work). Then watch the channel by cursor for the answer and continue autonomously. Resolve only what the board message, `AGENTS.md`, `SPEC.md`, `STEPS.md`, and `PROGRESS.json` already settle; document every such call in the work report. Work never stops for a question — keep building non-blocked work while the answer is pending.
 
 ## Mandatory Step 0: Agent Environment Setup
 
