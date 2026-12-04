@@ -16,3 +16,8 @@ test-results/
 *.pbf
 .DS_Store
 Thumbs.db
+node_modules/
+dist/
+*.tsbuildinfo
+benchmarks/results.local.json
+.env

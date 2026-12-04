@@ -1,0 +1,12 @@
+{
+  "name": "@route-pulse/router",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "bunx tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@route-pulse/core": "workspace:*"
+  }
+}
