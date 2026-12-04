@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import { bundledGraph, loadGraphFromGeoJSON } from "../src/graph_loader";
-import { lcg, addEdge, createGraph, RoadGraph } from "../src";
+import { lcg, addEdge, createGraph, type RoadGraph } from "../src";
 import { MinHeap } from "../src/heap";
 
 describe("Task 2: graph, heap, loader, deterministic bundled extract", () => {
@@ -53,6 +53,7 @@ describe("Task 2: graph, heap, loader, deterministic bundled extract", () => {
         for (let ei = 0; ei < g.edgeFrom.length; ei++) {
           if (g.edgeFrom[ei] === node) {
             const next = g.edgeTo[ei];
+            if (next === undefined) continue;
             if (!visited.has(next)) {
               visited.add(next);
               queue.push(next);
@@ -66,7 +67,7 @@ describe("Task 2: graph, heap, loader, deterministic bundled extract", () => {
 
   describe("loadGraphFromGeoJSON", () => {
     it("throws on a missing features key", () => {
-      const bad = { type: "FeatureCollection" } as any;
+      const bad = { type: "FeatureCollection" };
       expect(() => loadGraphFromGeoJSON(bad)).toThrow("features");
     });
   });

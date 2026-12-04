@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test";
-import { bundledGraph, createGraph, addEdge, RoadGraph } from "../src";
-import { dijkstra, astar, bidirectionalDijkstra, RouteResult, isochrone } from "../src/dijkstra";
+import { bundledGraph, createGraph, addEdge, type RoadGraph } from "../src";
+import { dijkstra, astar, bidirectionalDijkstra, isochrone, type RouteResult } from "../src/dijkstra";
 import { lowerBoundMs } from "../src/costs";
 
 describe("Task 3: Dijkstra, A*, Bidirectional Dijkstra, isochrone", () => {

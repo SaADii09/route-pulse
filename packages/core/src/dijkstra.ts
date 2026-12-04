@@ -1,14 +1,19 @@
 // dijkstra.ts — Dijkstra, A*, and Bidirectional Dijkstra
-// Pure integer arithmetic, no floating-point on cost paths.
-// Tie-breaking for equal costs: always prefer the lower node id.
-// This is what makes Dijkstra / A* / Bidirectional Dijkstra return
-// identical durationMs in tests.
+// Pure integer arithmetic on cost paths; no floating point accumulates into
+// any distance label. Tie-breaking for equal keys: the MinHeap prefers the
+// lower node id, and meeting-node ties in the bidirectional search prefer
+// the lower node id. This keeps all three algorithms deterministic and
+// returning identical durationMs.
 
-import { RoadGraph } from "./graph";
+import type { RoadGraph } from "./graph";
 import { MinHeap } from "./heap";
-import { lowerBoundMs, costWithPerMille } from "./costs";
+import { lowerBoundMs, maxSpeedMmPerMs, costWithPerMille } from "./costs";
+import { emptyOverlay, type EdgeCost } from "./overlays";
 
-// === RouteResult interface ===
+// Re-exported so `import { isochrone } from "../src/dijkstra"` keeps working;
+// the canonical implementation (with overlay support) lives in isochrone.ts.
+export { isochrone } from "./isochrone";
+
 export interface RouteResult {
   readonly source: number;
   readonly target: number;
@@ -18,482 +23,464 @@ export interface RouteResult {
   readonly algorithm: "dijkstra" | "astar" | "bidirectional";
 }
 
-// === Core Dijkstra implementation ===
-// Internal Dijkstra step that uses outEdgeStart/outEdgeEnd for efficient iteration
+/** Mutable out-parameter collecting node-expansion counts for benchmarks. */
+export interface SearchStats {
+  settledCount: number;
+  pushCount: number;
+}
 
-function dijkstraCore(
+/** Expansion counts for the two directed halves of the bidirectional search. */
+export interface BidirectionalStats {
+  settledForward: number;
+  settledBackward: number;
+  pushForward: number;
+  pushBackward: number;
+}
+
+/** Effective traversal weight of main edge id `ei` under the overlay. */
+function effectiveWeight(
+  g: RoadGraph,
+  ei: number,
+  overlay: EdgeCost | undefined
+): number | null {
+  if (overlay !== undefined && overlay.blocked(ei)) return null;
+  const base = g.edgeWeightMs[ei];
+  if (base === undefined) return null;
+  if (overlay === undefined) return base;
+  return costWithPerMille(base, overlay.perMille(ei));
+}
+
+/** Euclidean mm length of a path, rounded to an integer. */
+function pathDistanceMm(g: RoadGraph, path: readonly number[]): number {
+  let distanceMm = 0;
+  for (let i = 0; i + 1 < path.length; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    if (a === undefined || b === undefined) continue;
+    const ax = g.x[a];
+    const ay = g.y[a];
+    const bx = g.x[b];
+    const by = g.y[b];
+    if (ax === undefined || ay === undefined || bx === undefined || by === undefined) continue;
+    const dx = bx - ax;
+    const dy = by - ay;
+    distanceMm += Math.sqrt(dx * dx + dy * dy);
+  }
+  return Math.round(distanceMm);
+}
+
+function selfResult(
+  source: number,
+  algorithm: RouteResult["algorithm"]
+): RouteResult {
+  return {
+    source,
+    target: source,
+    distanceMm: 0,
+    durationMs: 0,
+    path: [source],
+    algorithm,
+  };
+}
+
+function invalid(g: RoadGraph, source: number, target: number): boolean {
+  return (
+    source < 0 || source >= g.nodeCount || target < 0 || target >= g.nodeCount
+  );
+}
+
+// ==============================
+// dijkstra: label-setting shortest path, early exit at the target.
+// ==============================
+export function dijkstra(
   g: RoadGraph,
   source: number,
   target: number,
-  overlay?: Readonly<{
-    perMille: (edgeId: number) => number;
-    blocked: (edgeId: number) => boolean;
-    size: number;
-  }>
+  overlay?: EdgeCost,
+  stats?: SearchStats
 ): RouteResult | null {
-  // Handle source === target case
-  if (source === target) {
-    return {
-      source,
-      target,
-      distanceMm: 0,
-      durationMs: 0,
-      path: [source],
-      algorithm: "dijkstra",
-    };
-  }
+  if (source === target && !invalid(g, source, target)) return selfResult(source, "dijkstra");
+  if (invalid(g, source, target)) return null;
 
-  // Validate inputs
-  if (source < 0 || source >= g.nodeCount || target < 0 || target >= g.nodeCount) {
-    return null;
-  }
-
-  // If no overlay provided, use empty overlay (static case)
-  const overlayDefault: Readonly<{
-    perMille: (edgeId: number) => number;
-    blocked: (edgeId: number) => boolean;
-    size: number;
-  }> = {
-    perMille: (edgeId: number): number => 1000,
-    blocked: (edgeId: number): boolean => false,
-    size: 0,
-  };
-
-  const ow = overlay || overlayDefault;
-
-  // Initialize Dijkstra data structures
-  const dist: number[] = new Array(g.nodeCount).fill(Infinity);
-  const prev: (number | null)[] = new Array(g.nodeCount).fill(null);
-  const settled: boolean[] = new Array(g.nodeCount).fill(false);
+  const nodeCount = g.nodeCount;
+  const dist: number[] = new Array(nodeCount).fill(Infinity);
+  const prev: (number | null)[] = new Array(nodeCount).fill(null);
+  const settled: boolean[] = new Array(nodeCount).fill(false);
 
   dist[source] = 0;
-
-  // Priority queue: (distance, node_id) — tie-break by lower node id
-  const pq = new MinHeap<number>();
+  const pq = new MinHeap();
   pq.push(0, source);
+  if (stats !== undefined) stats.pushCount++;
 
   while (pq.size > 0) {
-    const { key: d, value: u } = pq.pop()!;
+    const top = pq.pop();
+    if (top === undefined) break;
+    const u = top.value;
 
-    // Skip if we've already found a better path to u
     if (settled[u]) continue;
     settled[u] = true;
+    if (stats !== undefined) stats.settledCount++;
 
-    // Early exit: if we've settled the target, we can stop
     if (u === target) break;
 
-    // Iterate outgoing edges from u using CSR outEdgeStart/outEdgeEnd
-    // Edges from u are at indices [outEdgeStart[u], outEdgeEnd[u]) in the
-    // finalEdgeFrom/finalEdgeTo/finalEdgeWeight arrays.
-    // Access them via g.edgeFrom/g.edgeTo/g.edgeWeightMs which are the full arrays,
-    // and the range tells us which ones belong to node u.
     const edgeStart = g.outEdgeStart[u];
     const edgeEnd = g.outEdgeEnd[u];
+    if (edgeStart === undefined || edgeEnd === undefined) continue;
+
+    const du = dist[u];
+    if (du === undefined) continue;
 
     for (let ei = edgeStart; ei < edgeEnd; ei++) {
+      const w = effectiveWeight(g, ei, overlay);
+      if (w === null) continue;
       const v = g.edgeTo[ei];
-      const baseWeight = g.edgeWeightMs[ei];
+      if (v === undefined) continue;
 
-      // Apply overlay if present
-      let effectiveWeight: number;
-      if (ow.blocked(ei)) {
-        // Blocked edge: cannot traverse
-        continue;
-      }
-      const perMille = ow.perMille(ei);
-      // Cost = baseWeight * perMille / 1000 using integer arithmetic
-      effectiveWeight = costWithPerMille(baseWeight, perMille);
+      const newDist = du + w;
+      const dv = dist[v];
+      if (dv === undefined) continue;
 
-      // Relaxation step
-      const newDist = dist[u] + effectiveWeight;
-      if (newDist < dist[v]) {
-        // Tie-break: if newDist === dist[v], prefer lower node id predecessor
-        // We only update when newDist < dist[v], so the tie-break is handled
-        // by the heap's natural ordering (lower node id first) and the
-        // following equal-cost check:
+      if (newDist < dv) {
         dist[v] = newDist;
         prev[v] = u;
         pq.push(newDist, v);
-      } else if (newDist === dist[v]) {
-        // Tie-break: prefer the path through the lower node id predecessor
+        if (stats !== undefined) stats.pushCount++;
+      } else if (newDist === dv) {
+        // Equal-cost alternative: prefer the lower predecessor id so the
+        // reconstructed path is deterministic.
         const currentPred = prev[v];
-        if (currentPred !== null && u < currentPred) {
+        if (currentPred !== null && currentPred !== undefined && u < currentPred) {
           prev[v] = u;
         }
       }
     }
   }
 
-  // If target is not reachable
-  if (settled[target] === false && dist[target] === Infinity) {
-    return null;
-  }
+  const dt = dist[target];
+  if (dt === undefined || dt === Infinity) return null;
 
-  // Reconstruct path from source to target
   const path: number[] = [];
   let current: number | null = target;
   while (current !== null) {
     path.unshift(current);
-    current = prev[current];
+    const next: number | null | undefined = prev[current];
+    current = next === undefined || next === null ? null : next;
   }
-
-  // Calculate distance in mm along the path (sum of Euclidean distances between consecutive nodes)
-  let distanceMm = 0;
-  for (let i = 0; i < path.length - 1; i++) {
-    const dx = g.x[path[i + 1]] - g.x[path[i]];
-    const dy = g.y[path[i + 1]] - g.y[path[i]];
-    distanceMm += Math.sqrt(dx * dx + dy * dy);
-  }
-  distanceMm = Math.round(distanceMm);
 
   return {
     source,
     target,
-    distanceMm: distanceMm === Infinity ? 0 : distanceMm,
-    durationMs: dist[target],
+    distanceMm: pathDistanceMm(g, path),
+    durationMs: dt,
     path,
     algorithm: "dijkstra",
   };
 }
 
 // ==============================
-// dijkstra: single-source single-target Dijkstra
+// astar: A* with the admissible, consistent lowerBoundMs heuristic.
+// maxSpeedMmPerMs is memoized per graph inside costs.ts, so the heuristic is
+// one floored division + sqrt per generated node, never a graph scan.
+// Consistency means every node settles at most once and A* expands no more
+// nodes than Dijkstra (strictly fewer on most pairs).
 // ==============================
-export function dijkstra(g: RoadGraph, source: number, target: number): RouteResult | null {
-  return dijkstraCore(g, source, target);
-}
+export function astar(
+  g: RoadGraph,
+  source: number,
+  target: number,
+  overlay?: EdgeCost,
+  stats?: SearchStats
+): RouteResult | null {
+  if (source === target && !invalid(g, source, target)) return selfResult(source, "astar");
+  if (invalid(g, source, target)) return null;
 
-// ==============================
-// astar: A* search using lowerBoundMs as the heuristic
-// ==============================
-export function astar(g: RoadGraph, source: number, target: number): RouteResult | null {
-  // A* = Dijkstra with heuristic priority = lowerBoundMs(g, source, target)
-  // The heuristic must be admissible (never overestimates true cost)
-  // lowerBoundMs uses straight-line distance at conservative speed, so it's admissible
+  const nodeCount = g.nodeCount;
+  const dist: number[] = new Array(nodeCount).fill(Infinity);
+  const prev: (number | null)[] = new Array(nodeCount).fill(null);
+  const settled: boolean[] = new Array(nodeCount).fill(false);
 
-  if (source === target) {
-    return {
-      source,
-      target,
-      distanceMm: 0,
-      durationMs: 0,
-      path: [source],
-      algorithm: "astar",
-    };
-  }
+  // Hoist the graph max speed once per call: the heuristic is
+  // floor(straightLineMm(v, target) / maxSpeed), so only the sqrt varies.
+  const maxSpeed = maxSpeedMmPerMs(g);
 
-  // Validate inputs
-  if (source < 0 || source >= g.nodeCount || target < 0 || target >= g.nodeCount) {
-    return null;
-  }
-
-  // Use Dijkstra-like search with heuristic
-  const dist: number[] = new Array(g.nodeCount).fill(Infinity);
-  const prev: (number | null)[] = new Array(g.nodeCount).fill(null);
-  const settled: boolean[] = new Array(g.nodeCount).fill(false);
-
-  const heuristic = lowerBoundMs(g, source, target);
-
-  // Priority queue: (distance + heuristic, node_id) with tie-break by lower node id
-  const pq = new MinHeap<number>();
   dist[source] = 0;
-  // Initial f-score = g-score + heuristic = 0 + heuristic
-  pq.push(heuristic, source);
+  const pq = new MinHeap();
+  pq.push(lowerBoundMs(g, source, target), source);
+  if (stats !== undefined) stats.pushCount++;
 
   while (pq.size > 0) {
-    const { key: f, value: u } = pq.pop()!;
+    const top = pq.pop();
+    if (top === undefined) break;
+    const u = top.value;
 
     if (settled[u]) continue;
     settled[u] = true;
+    if (stats !== undefined) stats.settledCount++;
 
     if (u === target) break;
 
-    // Iterate outgoing edges from u using CSR
     const edgeStart = g.outEdgeStart[u];
     const edgeEnd = g.outEdgeEnd[u];
+    if (edgeStart === undefined || edgeEnd === undefined) continue;
+
+    const du = dist[u];
+    if (du === undefined) continue;
 
     for (let ei = edgeStart; ei < edgeEnd; ei++) {
+      const w = effectiveWeight(g, ei, overlay);
+      if (w === null) continue;
       const v = g.edgeTo[ei];
-      const baseWeight = g.edgeWeightMs[ei];
+      if (v === undefined) continue;
+      if (settled[v]) continue; // consistent heuristic: settled labels are final
 
-      // A* edge cost = base weight
-      const newDist = dist[u] + baseWeight;
+      const newDist = du + w;
+      const dv = dist[v];
+      if (dv === undefined) continue;
 
-      if (settled[v]) continue;
-      if (newDist < dist[v]) {
+      if (newDist < dv) {
         dist[v] = newDist;
         prev[v] = u;
-        // A* f-score = g-score + heuristic
-        const h = lowerBoundMs(g, v, target);
-        pq.push(newDist + h, v);
-      } else if (newDist === dist[v]) {
-        // Tie-break: prefer lower node id predecessor
+        pq.push(newDist + lowerBoundMs(g, v, target), v);
+        if (stats !== undefined) stats.pushCount++;
+      } else if (newDist === dv) {
         const currentPred = prev[v];
-        if (currentPred !== null && u < currentPred) {
+        if (currentPred !== null && currentPred !== undefined && u < currentPred) {
           prev[v] = u;
         }
       }
     }
   }
 
-  // Reconstruct path
-  if (settled[target] === false && dist[target] === Infinity) {
-    return null;
-  }
+  const dt = dist[target];
+  if (dt === undefined || dt === Infinity) return null;
 
   const path: number[] = [];
   let current: number | null = target;
   while (current !== null) {
     path.unshift(current);
-    current = prev[current];
+    const next: number | null | undefined = prev[current];
+    current = next === undefined || next === null ? null : next;
   }
-
-  // Calculate distance_mm along path
-  let distanceMm = 0;
-  for (let i = 0; i < path.length - 1; i++) {
-    const dx = g.x[path[i + 1]] - g.x[path[i]];
-    const dy = g.y[path[i + 1]] - g.y[path[i]];
-    distanceMm += Math.sqrt(dx * dx + dy * dy);
-  }
-  distanceMm = Math.round(distanceMm);
 
   return {
     source,
     target,
-    distanceMm: distanceMm === Infinity ? 0 : distanceMm,
-    durationMs: dist[target],
+    distanceMm: pathDistanceMm(g, path),
+    durationMs: dt,
     path,
     algorithm: "astar",
   };
 }
 
 // ==============================
-// bidirectionalDijkstra: two-heap Dijkstra meeting in the middle
+// bidirectionalDijkstra: two label-setting searches meeting in the middle.
+//
+// Standard correct algorithm (provably optimal):
+//   - Alternate expanding the side whose heap minimum is smaller (ties: forward).
+//   - Maintain bestFound = min over every node v with FINITE labels on both
+//     sides of (forwardDist[v] + backwardDist[v]); it is refreshed when a node
+//     settles on either side and after every successful relaxation, which is
+//     what catches meeting nodes that never settle on either side.
+//   - Stop only when topForward + topBackward >= bestFound. At that point
+//     bestFound equals the optimal s->t cost: it is always the cost of a real
+//     walk (>= optimum), and the crossing node on any optimal path has both
+//     labels finite before termination (<= optimum).
+//   - Meeting-node ties resolve to the lower node id.
+// Backward traversal walks the incoming CSR (inEdgeFrom/inEdgeWeightMs),
+// mapping each incoming slot back to its main edge id for overlay lookups.
 // ==============================
 export function bidirectionalDijkstra(
   g: RoadGraph,
   source: number,
-  target: number
+  target: number,
+  overlay?: EdgeCost,
+  stats?: BidirectionalStats
 ): RouteResult | null {
-  // Bidirectional Dijkstra: run Dijkstra forward from source and backward from target
-  // Stop when a node is settled by both searches
-  // Tie-break by lower node id when costs are equal
+  if (source === target && !invalid(g, source, target)) return selfResult(source, "bidirectional");
+  if (invalid(g, source, target)) return null;
 
-  if (source === target) {
-    return {
-      source,
-      target,
-      distanceMm: 0,
-      durationMs: 0,
-      path: [source],
-      algorithm: "bidirectional",
-    };
+  const nodeCount = g.nodeCount;
+  const fwdDist: number[] = new Array(nodeCount).fill(Infinity);
+  const fwdPrev: (number | null)[] = new Array(nodeCount).fill(null);
+  const bwdDist: number[] = new Array(nodeCount).fill(Infinity);
+  const bwdPrev: (number | null)[] = new Array(nodeCount).fill(null);
+
+  const fwdPq = new MinHeap();
+  const bwdPq = new MinHeap();
+  const fwdSettled: boolean[] = new Array(nodeCount).fill(false);
+  const bwdSettled: boolean[] = new Array(nodeCount).fill(false);
+  fwdDist[source] = 0;
+  bwdDist[target] = 0;
+  fwdPq.push(0, source);
+  bwdPq.push(0, target);
+  if (stats !== undefined) {
+    stats.pushForward++;
+    stats.pushBackward++;
   }
 
-  // Validate inputs
-  if (source < 0 || source >= g.nodeCount || target < 0 || target >= g.nodeCount) {
-    return null;
-  }
-
-  // Forward search from source
-  const forwardDist: number[] = new Array(g.nodeCount).fill(Infinity);
-  const forwardPrev: (number | null)[] = new Array(g.nodeCount).fill(null);
-  const forwardSettled: boolean[] = new Array(g.nodeCount).fill(false);
-
-  // Backward search from target
-  const backwardDist: number[] = new Array(g.nodeCount).fill(Infinity);
-  const backwardPrev: (number | null)[] = new Array(g.nodeCount).fill(null);
-  const backwardSettled: boolean[] = new Array(g.nodeCount).fill(false);
-
-  // Forward initialization
-  const forwardPq = new MinHeap<number>();
-  forwardDist[source] = 0;
-  forwardPq.push(0, source);
-
-  // Forward phase
-  while (forwardPq.size > 0) {
-    const { key: d, value: u } = forwardPq.pop()!;
-
-    if (forwardSettled[u]) continue;
-    forwardSettled[u] = true;
-
-    // Forward expansion: outgoing edges from u
-    const edgeStart = g.outEdgeStart[u];
-    const edgeEnd = g.outEdgeEnd[u];
-
-    for (let ei = edgeStart; ei < edgeEnd; ei++) {
-      const v = g.edgeTo[ei];
-      const weight = g.edgeWeightMs[ei];
-
-      if (forwardSettled[v]) continue;
-
-      const newDist = forwardDist[u] + weight;
-      if (newDist < forwardDist[v]) {
-        forwardDist[v] = newDist;
-        forwardPrev[v] = u;
-        forwardPq.push(newDist, v);
-      } else if (newDist === forwardDist[v]) {
-        // Tie-break: prefer lower node id predecessor
-        const currentPred = forwardPrev[v];
-        if (currentPred !== null && u < currentPred) {
-          forwardPrev[v] = u;
-        }
-      }
-    }
-  }
-
-  // Backward initialization
-  const backwardPq = new MinHeap<number>();
-  backwardDist[target] = 0;
-  backwardPq.push(0, target);
-
-  // Backward phase: incoming edges to u (edges where edgeTo[ei] === u)
-  // In the reverse direction, we traverse edges from target's perspective
-  while (backwardPq.size > 0) {
-    const { key: d, value: u } = backwardPq.pop()!;
-
-    if (backwardSettled[u]) continue;
-    backwardSettled[u] = true;
-
-    // Backward expansion: incoming edges to u using inEdgeStart/inEdgeEnd CSR
-    for (let ei = g.inEdgeStart[u]; ei < g.inEdgeEnd[u]; ei++) {
-      const v = g.edgeFrom[ei]; // source of the edge (target in reverse)
-      const weight = g.edgeWeightMs[ei];
-
-      if (backwardSettled[v]) continue;
-
-      const newDist = backwardDist[u] + weight;
-      if (newDist < backwardDist[v]) {
-        backwardDist[v] = newDist;
-        backwardPrev[v] = u;
-        backwardPq.push(newDist, v);
-      } else if (newDist === backwardDist[v]) {
-        // Tie-break: prefer lower node id predecessor
-        const currentPred = backwardPrev[v];
-        if (currentPred !== null && u < currentPred) {
-          backwardPrev[v] = u;
-        }
-      }
-    }
-  }
-
-  // Find the meeting point: a node u where both forwardSettled[u] && backwardSettled[u]
-  // Choose the one with minimum forwardDist[u] + backwardDist[u]
+  let bestFound = Infinity;
   let meetingNode = -1;
-  let meetingDist = Infinity;
 
-  for (let v = 0; v < g.nodeCount; v++) {
-    if (forwardSettled[v] && backwardSettled[v]) {
-      const totalDist = forwardDist[v] + backwardDist[v];
-      if (totalDist < meetingDist || (totalDist === meetingDist && v < meetingNode)) {
-        meetingDist = totalDist;
-        meetingNode = v;
+  const updateMeeting = (v: number): void => {
+    const fv = fwdDist[v];
+    const bv = bwdDist[v];
+    if (fv === undefined || bv === undefined) return;
+    if (fv === Infinity || bv === Infinity) return;
+    const candidate = fv + bv;
+    if (candidate < bestFound || (candidate === bestFound && v < meetingNode)) {
+      bestFound = candidate;
+      meetingNode = v;
+    }
+  };
+
+  // Lazy deletion: drop heap entries whose node has already settled so that
+  // peekKey() reports the true minimum over unsettled labels. The heap
+  // orders a node's entries by key, so its head entry is always its current
+  // (smallest) label.
+  const skipStale = (pq: MinHeap, settledFlags: boolean[]): void => {
+    while (pq.size > 0) {
+      const head = pq.peek();
+      if (head === undefined) return;
+      const done = settledFlags[head.value];
+      if (done !== true) return;
+      pq.pop();
+    }
+  };
+
+  const settleForward = (): void => {
+    while (true) {
+      const top = fwdPq.pop();
+      if (top === undefined) return;
+      const u = top.value;
+      if (fwdSettled[u] === true) continue;
+      fwdSettled[u] = true;
+      if (stats !== undefined) stats.settledForward++;
+
+      const edgeStart = g.outEdgeStart[u];
+      const edgeEnd = g.outEdgeEnd[u];
+      if (edgeStart === undefined || edgeEnd === undefined) return;
+      const du = fwdDist[u];
+      if (du === undefined) return;
+
+      for (let ei = edgeStart; ei < edgeEnd; ei++) {
+        const w = effectiveWeight(g, ei, overlay);
+        if (w === null) continue;
+        const v = g.edgeTo[ei];
+        if (v === undefined) continue;
+        const dv = fwdDist[v];
+        if (dv === undefined) continue;
+
+        const newDist = du + w;
+        if (newDist < dv) {
+          fwdDist[v] = newDist;
+          fwdPrev[v] = u;
+          fwdPq.push(newDist, v);
+          if (stats !== undefined) stats.pushForward++;
+          updateMeeting(v);
+        } else if (newDist === dv) {
+          const currentPred = fwdPrev[v];
+          if (currentPred !== null && currentPred !== undefined && u < currentPred) {
+            fwdPrev[v] = u;
+          }
+        }
       }
+      // u itself may be a meeting node once its forward label is final.
+      updateMeeting(u);
+      return;
+    }
+  };
+
+  const settleBackward = (): void => {
+    while (true) {
+      const top = bwdPq.pop();
+      if (top === undefined) return;
+      const u = top.value;
+      if (bwdSettled[u] === true) continue;
+      bwdSettled[u] = true;
+      if (stats !== undefined) stats.settledBackward++;
+
+      const inStart = g.inEdgeStart[u];
+      const inEnd = g.inEdgeEnd[u];
+      if (inStart === undefined || inEnd === undefined) return;
+      const du = bwdDist[u];
+      if (du === undefined) return;
+
+      for (let slot = inStart; slot < inEnd; slot++) {
+        const mainId = g.inEdgeId[slot];
+        if (mainId === undefined) continue;
+        const w = effectiveWeight(g, mainId, overlay);
+        if (w === null) continue;
+        const v = g.inEdgeFrom[slot];
+        if (v === undefined) continue;
+        const dv = bwdDist[v];
+        if (dv === undefined) continue;
+
+        const newDist = du + w;
+        if (newDist < dv) {
+          bwdDist[v] = newDist;
+          bwdPrev[v] = u;
+          bwdPq.push(newDist, v);
+          if (stats !== undefined) stats.pushBackward++;
+          updateMeeting(v);
+        } else if (newDist === dv) {
+          const currentPred = bwdPrev[v];
+          if (currentPred !== null && currentPred !== undefined && u < currentPred) {
+            bwdPrev[v] = u;
+          }
+        }
+      }
+      updateMeeting(u);
+      return;
+    }
+  };
+
+  while (true) {
+    skipStale(fwdPq, fwdSettled);
+    skipStale(bwdPq, bwdSettled);
+    const topF = fwdPq.peekKey();
+    const topB = bwdPq.peekKey();
+    // Infinity minima (empty side) also satisfy this, which is correct: if a
+    // meeting existed, bestFound would already be finite (see updateMeeting).
+    if (topF + topB >= bestFound) break;
+    if (topF <= topB) {
+      settleForward();
+    } else {
+      settleBackward();
     }
   }
 
-  // If no meeting point found, target is unreachable from source
-  if (meetingNode === -1) {
-    return null;
-  }
+  if (meetingNode < 0 || bestFound === Infinity) return null;
 
-  // Reconstruct forward path from source to meetingNode
+  // Forward chain: source .. meetingNode (walk fwdPrev backwards from m).
   const forwardPath: number[] = [];
-  let current: number | null = meetingNode;
-  while (current !== null) {
-    forwardPath.unshift(current);
-    current = forwardPrev[current];
+  let cur: number | null = meetingNode;
+  while (cur !== null) {
+    forwardPath.unshift(cur);
+    const next: number | null | undefined = fwdPrev[cur];
+    cur = next === undefined || next === null ? null : next;
   }
 
-  // Reconstruct backward path from meetingNode to target
+  // Backward chain: meetingNode .. target (bwdPrev points toward the target).
   const backwardPath: number[] = [];
-  current = meetingNode;
-  while (current !== null) {
-    backwardPath.unshift(current);
-    current = backwardPrev[current];
+  cur = meetingNode;
+  while (cur !== null) {
+    backwardPath.push(cur);
+    const next: number | null | undefined = bwdPrev[cur];
+    cur = next === undefined || next === null ? null : next;
   }
 
-  // Combine: forward path + backward path without duplicating meeting node
-  const path: number[] = [...forwardPath, ...backwardPath.slice(1)];
+  const path = [...forwardPath, ...backwardPath.slice(1)];
 
-  // Calculate durationMs
-  const durationMs = forwardDist[meetingNode] + backwardDist[meetingNode];
-
-  // Calculate distance_mm along path
-  let distanceMm = 0;
-  for (let i = 0; i < path.length - 1; i++) {
-    const dx = g.x[path[i + 1]] - g.x[path[i]];
-    const dy = g.y[path[i + 1]] - g.y[path[i]];
-    distanceMm += Math.sqrt(dx * dx + dy * dy);
-  }
-  distanceMm = Math.round(distanceMm);
+  const fm = fwdDist[meetingNode];
+  const bm = bwdDist[meetingNode];
+  const durationMs = (fm === undefined ? 0 : fm) + (bm === undefined ? 0 : bm);
 
   return {
     source,
     target,
-    distanceMm: distanceMm === Infinity ? 0 : distanceMm,
+    distanceMm: pathDistanceMm(g, path),
     durationMs,
     path,
     algorithm: "bidirectional",
   };
-}// isochrone: Dijkstra truncated at the budget budgetMs
-// Returns the set of nodes reachable within budgetMs, along with statistics.
-export function isochrone(
-  g: RoadGraph,
-  source: number,
-  budgetMs: number
-): { readonly reachable: readonly number[]; readonly reachFraction: number; readonly maxMs: number; readonly nodesWithinBudget: number } {
-  // Run Dijkstra from source to find all reachable nodes and their distances
-  const dist: number[] = new Array(g.nodeCount).fill(Infinity);
-  const prev: (number | null)[] = new Array(g.nodeCount).fill(null);
-  const settled: boolean[] = new Array(g.nodeCount).fill(false);
-
-  dist[source] = 0;
-  const pq = new MinHeap<number>();
-  pq.push(0, source);
-
-  while (pq.size > 0) {
-    const { key: d, value: u } = pq.pop()!;
-
-    if (settled[u]) continue;
-    settled[u] = true;
-
-    const edgeStart = g.outEdgeStart[u];
-    const edgeEnd = g.outEdgeEnd[u];
-
-    for (let ei = edgeStart; ei < edgeEnd; ei++) {
-      const v = g.edgeTo[ei];
-      const weight = g.edgeWeightMs[ei];
-
-      if (settled[v]) continue;
-
-      const newDist = dist[u] + weight;
-      if (newDist < dist[v]) {
-        dist[v] = newDist;
-        prev[v] = u;
-        pq.push(newDist, v);
-      }
-    }
-  }
-
-  // Collect nodes within budget
-  const reachable: number[] = [];
-  let maxMs = 0;
-
-  for (let v = 0; v < g.nodeCount; v++) {
-    if (settled[v] && dist[v] <= budgetMs) {
-      reachable.push(v);
-      if (dist[v] > maxMs) maxMs = dist[v];
-    }
-  }
-
-  const nodesWithinBudget = reachable.length;
-  const reachFraction = nodesWithinBudget > 0 ? nodesWithinBudget / g.nodeCount : 0;
-
-  // Ensure source is always included
-  if (!reachable.includes(source)) {
-    reachable.unshift(source);
-  }
-
-  return { reachable, reachFraction, maxMs, nodesWithinBudget };
 }
