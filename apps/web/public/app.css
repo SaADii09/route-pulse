@@ -1,0 +1,196 @@
+/* RoutePulse Console - Panel Styles */
+
+:root {
+  --bg: #f8f9fa;
+  --fg: #212529;
+  --muted: #6c757d;
+  --accent: #0066ff;
+  --success: #28a745;
+  --warning: #ffc107;
+  --danger: #dc3545;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Panels */
+
+#route-panel,
+#closure-panel,
+#bench-panel {
+  background: white;
+  border-radius: 8px;
+  padding: 1rem;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+/* Route panel */
+
+#route-panel h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.route-visualizer {
+  width: 100%;
+  height: 400px;
+  position: relative;
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.route-path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+
+.route-marker {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.closure-marker {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: var(--danger);
+  border-radius: 50%;
+}
+
+/* Closure panel */
+
+#closure-panel h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.closure-controls {
+  display: gap 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.closure-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.closure-edge-id {
+  font-family: monospace;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.per-mille-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.per-mille-control input {
+  width: 60px;
+  padding: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.-per-mille-label {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.submit-closure {
+  margin-top: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: var(--accent);
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.submit-closure:hover {
+  background: #0052cc;
+}
+
+/* Bench panel */
+
+#bench-panel h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.benchmark-card {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+}
+
+.benchmark-card th,
+.benchmark-card td {
+  padding: 0.5rem;
+  border: 1px solid #e0e0e0;
+  text-align: right;
+}
+
+.benchmark-card th {
+  text-align: left;
+  width: 40%;
+}
+
+.benchmark-card .pct {
+  text-align: center;
+}
+
+.benchmark-card .route {
+  text-align: left;
+
+/* Cold start banner */
+
+.banner {
+  padding: 0.75rem;
+  background: #fff3cd;
+  color: #856404;
+  border: 1px solid #ffeeba;
+  border-radius: 4px;
+  margin-top: 1rem;
+}
+
+.banner.hidden {
+  display: none;
+}
+
+.banner a {
+  color: #856404;
+  text-decoration: underline;
+}
+
+/* Button styles */
+
+button {
+  cursor: pointer;
+}
+
+/* Responsive */
+
+@media (max-width: 600px) {
+  #route-panel,
+  #closure-panel,
+  #bench-panel {
+    padding: 0.5rem;
+  }
+}
