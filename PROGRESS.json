@@ -5,7 +5,7 @@
   "project_path": "C:/Users/saada/Documents/projects-27/route-pulse",
   "overall_status": "in_progress",
   "current_step": 2,
-  "last_updated": "2026-12-05T01:55:00+05:00",
+  "last_updated": "2026-12-05T03:10:00+05:00",
   "updated_by": "worker-route-pulse",
   "stack": {
     "decision": "100% TypeScript + Bun-only (principal-approved 2026-12-05)",
@@ -24,10 +24,18 @@
     { "step": 8, "name": "GitHub Actions CI & Acceptance Check", "status": "pending", "evidence_commands": [], "notes": "" },
     { "step": 9, "name": "Free-First Deploy Manifests & Optional AWS IaC", "status": "pending", "evidence_commands": [], "notes": "" }
   ],
-  "test_results": {},
+  "test_results": {
+    "services_disruptions": { "status": "pass", "count": "10 pass / 0 fail", "command": "bun test services/disruptions", "typecheck": "exit 0 except expected TS2307 for @route-pulse/core (absent until packages/core merges)", "boot_verified": "GET /health -> 200 {\"status\":\"ok\",\"source\":\"fixture\"}; GET /v1/closures -> 200 closure list" },
+    "packages_core": { "status": "in_progress", "count": "18 pass / 1 fail (bidirectional Dijkstra 31/100)", "command": "bun test packages/core", "typecheck": "exit 1 - many errors in costs.ts + dijkstra.ts", "note": "lowerBoundMs placeholder makes A* degenerate to Dijkstra; Task 4 not yet implemented" }
+  },
   "benchmark_summary": { "results_file": "benchmarks/results.json", "status": "not_run" },
   "fallbacks_used": [],
   "blockers": [],
+  "known_issues": [
+    "@types/bun@1.4.5 on this machine is a stub (index.d.ts = '/// <reference types=\"bun-types\" />') and bun-types is NOT resolvable from the worktrees' node_modules, so describe/test/expect are undeclared and EVERY test file fails tsc. Fix applied: explicit 'import { describe, expect, test } from \"bun:test\"' in each test file. No tsconfig or dependency change.",
+    "bun test does NOT type-check. Every merge must additionally pass 'bunx tsc --noEmit -p <pkg>/tsconfig.json' before landing in main.",
+    "services/disruptions/src/derivation.ts declares a local Closure type; converge on @route-pulse/core's Closure once core merges."
+  ],
   "rules_added": [
     "No-Questions Rule (binding): all decisions go through projects/route-pulse board tagging @saadii09/antigravity; never ask the principal in-session."
   ]
