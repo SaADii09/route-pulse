@@ -9,7 +9,7 @@
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test packages services apps benchmarks scripts",
     "build": "echo \"build: no emit targets yet - Task 12 defines the build pipeline (bun run --filter '*' build)\"",
-    "bench": "echo \"bench: benchmark harness lands in Task 8 (benchmarks/src/bench.ts, BENCH_QUERIES)\"",
+    "bench": "bun run --cwd benchmarks bench",
     "verify": "echo \"verify: verification gate runner lands in Task 9 (scripts/verify.ts: typecheck -> lint -> test -> build -> bench)\""
   },
   "devDependencies": {
