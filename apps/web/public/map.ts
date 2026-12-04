@@ -28,7 +28,7 @@ type Edge = { id: number; from: number; to: number };
 /**
  * Renders a route and closure markers using MapLibre GL.
  * MapLibre GL is loaded from a CDN. This function assumes the
- * global `maplibgl` namespace has been populated by the CDN script.
+ * global `maplibregl` namespace has been populated by the CDN script.
  */
 function renderMapLibre(
   nodes: Node[],
@@ -58,7 +58,7 @@ function renderMapLibre(
   }
 
   // Load MapLibre GL from CDN if not already loaded
-  if (typeof maplibgl === "undefined") {
+  if (typeof maplibregl === "undefined") {
     const script = document.createElement("script");
     script.src = "https://cdn.jsdelivr.net/npm/maplibre-gl@^3.0.0/dist/maplibre-gl.js";
     script.crossOrigin = "anonymous";
@@ -87,9 +87,11 @@ function renderMapLibre(
   }
 
   // Initialize MapGL map
-  const map = new maplibgl.Map({
+  const map = new maplibregl.Map({
     container,
-    style: "https://api.maptiler.com/maps/basic-v2/style.json?key=MapTilerKey",
+    // Keyless style: MapLibre's own free demo tiles (no API key required).
+    // See https://maplibre.org/maplibre-gl-js/docs/examples/ (demo tiles).
+    style: "https://demotiles.maplibre.org/style.json",
     center: [0, 0],
     zoom: 0,
   });

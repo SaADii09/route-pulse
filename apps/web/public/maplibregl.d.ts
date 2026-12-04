@@ -35,7 +35,7 @@ declare interface MapLibreSource {
   data?: unknown;
 }
 
-// Options passed to `new maplibgl.Map(...)`.
+// Options passed to `new maplibregl.Map(...)`.
 declare interface MapLibreMapOptions {
   container: HTMLElement | string;
   style?: string;
@@ -43,7 +43,7 @@ declare interface MapLibreMapOptions {
   zoom?: number;
 }
 
-// Subset of the maplibgl.Map instance API used by the renderer.
+// Subset of the maplibregl.Map instance API used by the renderer.
 declare interface MapLibreMap {
   on(event: string, handler: () => void): void;
   addLayer(layer: MapLibreLayer): void;
@@ -51,9 +51,9 @@ declare interface MapLibreMap {
 }
 
 // The CDN script only populates this global once it has loaded, hence the
-// `| undefined`: map.ts guards with `typeof maplibgl === "undefined"` before
+// `| undefined`: map.ts guards with `typeof maplibregl === "undefined"` before
 // constructing a Map, and TypeScript narrows the type after that guard.
-declare var maplibgl:
+declare var maplibregl:
   | {
       Map: new (options: MapLibreMapOptions) => MapLibreMap;
     }
