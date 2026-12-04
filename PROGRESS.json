@@ -5,7 +5,7 @@
   "project_path": "C:/Users/saada/Documents/projects-27/route-pulse",
   "overall_status": "in_progress",
   "current_step": 4,
-  "last_updated": "2026-12-05T07:20:00+05:00",
+  "last_updated": "2026-12-05T09:05:00+05:00",
   "updated_by": "worker-route-pulse",
   "stack": {
     "decision": "100% TypeScript + Bun-only (principal-approved 2026-12-05)",
@@ -36,8 +36,18 @@
   "fallbacks_used": [
     "coder role model rotated nvidia/lightning-256k -> nvidia/glm-flash-256k after repeated off-script output (fabricated commit hash, weakened shared tsconfig, false completion claims)",
     "apps/web map style switched from a MapTiler placeholder key to the keyless https://demotiles.maplibre.org/style.json (free-first, no API keys)",
-    "Design-doc API naming (profile?, {stops,...}, reachable_nodes, per_mille) resolved in favour of the plan's task-table names - documented in the router commit"
+    "Design-doc API naming (profile?, {stops,...}, reachable_nodes, per_mille) resolved in favour of the plan's task-table names - documented in the router commit",
+    "PLAN DEVIATION (mine, being corrected): the plan pinned integer-millisecond percentiles. That quantisation made every delta_ms read 0 and erased the dynamic-vs-static signal the benchmark exists to prove. Percentiles move to 3 decimals with full performance.now() resolution preserved; nearest-rank method unchanged."
   ],
+  "benchmark_first_run": {
+    "commit": "f33a03f",
+    "query_count": 1200,
+    "graph": "1936 nodes / 7744 edges, seed 20261205",
+    "environment": { "os": "win32", "cpu": "Intel(R) Core(TM) i7-7820HQ CPU @ 2.90GHz", "bun_version": "1.4.5", "arch": "x64" },
+    "static_ms": { "p50": 0, "p95": 1, "p99": 1, "mean": 0.29 },
+    "dynamic_ms": { "p50": 0, "p95": 1, "p99": 1, "mean": 0.39 },
+    "honest_caveat": "Whole-ms quantisation made all delta_ms 0. The real signal is the means: static ~0.29ms vs dynamic ~0.39ms (~+34% dynamic overhead). Both sit below OSRM's published 1ms floor and Valhalla's 20-80ms range on this synthetic extract - the engine is sub-millisecond, so ms quantisation cannot express it. Precision fix in flight."
+  },
   "blockers": [],
   "known_issues": [
     "@types/bun@1.4.5 on this machine is a stub (index.d.ts = '/// <reference types=\"bun-types\" />') and bun-types is NOT resolvable from the worktrees' node_modules, so describe/test/expect are undeclared and EVERY test file fails tsc. Fix applied: explicit 'import { describe, expect, test } from \"bun:test\"' in each test file. No tsconfig or dependency change.",
