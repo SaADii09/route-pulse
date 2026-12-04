@@ -22,6 +22,9 @@ export interface RoadGraph {
   readonly edgeWeightMs: Int32Array;
   readonly names: readonly string[];
   edgeId(from: number, to: number): number;
+  /** CSR outward edge range for node v: edges from v are at indices [outEdgeStart[v], outEdgeEnd[v]) */
+  outEdgeStart: Int32Array;
+  outEdgeEnd: Int32Array;
 }
 
 // Internal mutable state used during graph construction
@@ -74,6 +77,8 @@ export function createGraph(nodeCount: number, names: readonly string[]): RoadGr
     get edgeTo(): Int32Array { return builder.edgeTo; },
     get edgeWeightMs(): Int32Array { return builder.edgeWeightMs; },
     get names(): readonly string[] { return builder.names; },
+    outEdgeStart: new Int32Array(builder.nodeCount),
+    outEdgeEnd: new Int32Array(builder.nodeCount),
     edgeId: (_from: number, _to: number): number => -1, // placeholder; CSR lookup via loader
   });
 }

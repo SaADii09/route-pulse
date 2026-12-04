@@ -16,20 +16,51 @@ export function finalize(graphBuilder: RoadGraphBuilder): RoadGraph {
   const nodeCount = graphBuilder.nodeCount;
   const edgeCount = graphBuilder.edgeCount;
 
-  // Step 1: Count outgoing edges per node
+  // Step 1: Count outgoing AND incoming edges per node
   const outDegrees = new Int32Array(nodeCount);
+  const inDegrees = new Int32Array(nodeCount);
   for (let e = 0; e < edgeCount; e++) {
     const from = graphBuilder.edgeFrom[e];
+    const to = graphBuilder.edgeTo[e];
     if (from >= 0 && from < nodeCount) {
       outDegrees[from]++;
     }
+    if (to >= 0 && to < nodeCount) {
+      inDegrees[to]++;
+    }
   }
 
-  // Step 2: Compute prefix sums: startArray[v] = sum of outDegrees[0..v-1]
+  // Step 2: Compute prefix sums for out-edges and in-edges
+  // outEdgeStart[v] = startArray[v] (first outgoing edge index for node v)
+  // outEdgeEnd[v] = startArray[v+1] (one past the last outgoing edge index)
   const startArray = new Int32Array(nodeCount + 1);
   startArray[0] = 0;
   for (let v = 0; v < nodeCount; v++) {
     startArray[v + 1] = startArray[v] + outDegrees[v];
+  }
+
+  // inEdgeStart[v] = sum of inDegrees[0..v-1] (first incoming edge index for node v)
+  // inEdgeEnd[v] = sum of inDegrees[0..v] (one past the last incoming edge index)
+  const inStartArray = new Int32Array(nodeCount + 1);
+  inStartArray[0] = 0;
+  for (let v = 0; v < nodeCount; v++) {
+    inStartArray[v + 1] = inStartArray[v] + inDegrees[v];
+  }
+
+  // Also set the outEdgeStart/outEdgeEnd on the road graph
+  // These give the CSR range for node v's outgoing edges
+  const outEdgeStart = startArray; // outEdgeStart[v] = startArray[v]
+  const outEdgeEnd = new Int32Array(nodeCount + 1);
+  for (let v = 0; v <= nodeCount; v++) {
+    outEdgeEnd[v] = startArray[v + 1] || startArray[v]; // handle edge case
+  }
+
+  // inEdgeStart[v] = inStartArray[v] (first incoming edge index for node v)
+  // inEdgeEnd[v] = inStartArray[v+1] (one past the last incoming edge index)
+  const inEdgeStart = inStartArray; // inEdgeStart[v] = inStartArray[v]
+  const inEdgeEnd = new Int32Array(nodeCount + 1);
+  for (let v = 0; v <= nodeCount; v++) {
+    inEdgeEnd[v] = inStartArray[v + 1] || inStartArray[v]; // handle edge case
   }
 
   // Step 3: Allocate the final edge arrays
@@ -76,6 +107,10 @@ export function finalize(graphBuilder: RoadGraphBuilder): RoadGraph {
     get edgeTo(): Int32Array { return finalEdgeTo; },
     get edgeWeightMs(): Int32Array { return finalEdgeWeight; },
     get names(): readonly string[] { return graphBuilder.names; },
+    outEdgeStart: Int32Array.from(outEdgeStart), // CSR range for outgoing edges
+    outEdgeEnd: Int32Array.from(outEdgeEnd),
+    inEdgeStart: Int32Array.from(inEdgeStart), // CSR range for incoming edges
+    inEdgeEnd: Int32Array.from(inEdgeEnd),
     edgeId: edgeIdLookup,
   });
 
