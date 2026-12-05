@@ -14,7 +14,13 @@ const contentTypeMap: Record<string, string> = {
   ".html": "text/html",
   ".css": "text/css",
   ".js": "application/javascript",
-  ".ts": "application/typescript",
+  // Browsers refuse to run an ES module script whose MIME type is not a
+  // JavaScript type — `application/typescript` makes `<script type="module"
+  // src="/map.ts">` silently do nothing, so the console's whole client side
+  // (map rendering, closure injector, benchmark card) never executes.
+  // TypeScript is served as executable JavaScript: it is transpiled on the fly
+  // only in dev, but the module contract a browser enforces is the MIME type.
+  ".ts": "text/javascript",
   ".json": "application/json",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -113,26 +119,28 @@ export default function createServer(config: {
 
       // --- Static file serving ---
 
-      // Resolve file paths relative to the public directory
-      const resolvePath = (relative: string) => join(PUBLIC_DIR, relative.replace(/^\./, ""));
-
-      // Check for known extensions
-      for (const ext of Object.keys(contentTypeMap)) {
-        const filePath = resolvePath(`.${pathname}${ext}`);
-        const exists = await fileExists(filePath);
-        if (exists) {
-          const file = await Bun.file(filePath);
-          const contentType = getContentType(pathname);
+      // Serve the file that actually exists at PUBLIC_DIR + pathname. The
+      // previous implementation appended a known extension onto the requested
+      // path, which double-suffixed anything that already carried one
+      // ("/map.ts" -> "map.ts.ts") — so only "/" and a hardcoded "/app.css"
+      // special case ever resolved. Resolve the real path and derive the MIME
+      // type from its own extension instead.
+      // Never escape PUBLIC_DIR: reject any path that normalises outside it.
+      const staticPath = join(PUBLIC_DIR, decodeURIComponent(pathname));
+      if (staticPath.startsWith(PUBLIC_DIR)) {
+        if (await fileExists(staticPath)) {
+          const file = Bun.file(staticPath);
           return new Response(file, {
-            headers: { "content-type": contentType },
+            headers: { "content-type": getContentType(staticPath) },
           });
         }
       }
 
       // Special case: root path serves index.html
       if (pathname === "/" || pathname === "/index.html") {
-        if (await fileExists(resolvePath("index.html"))) {
-          const file = await Bun.file(resolvePath("index.html"));
+        const indexPath = join(PUBLIC_DIR, "index.html");
+        if (await fileExists(indexPath)) {
+          const file = Bun.file(indexPath);
           return new Response(file, {
             headers: { "content-type": "text/html" },
           });
@@ -141,9 +149,9 @@ export default function createServer(config: {
 
       // Special case: /app.css
       if (pathname === "/app.css") {
-        if (await fileExists(resolvePath("app.css"))) {
-          const file = await Bun.file(resolvePath("app.css"));
-          return new Response(file, {
+        const cssPath = join(PUBLIC_DIR, "app.css");
+        if (await fileExists(cssPath)) {
+          return new Response(Bun.file(cssPath), {
             headers: { "content-type": "text/css" },
           });
         }
