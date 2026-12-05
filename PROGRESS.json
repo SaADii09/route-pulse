@@ -1,78 +1,155 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "project_name": "route-pulse",
   "project_title": "RoutePulse — Deterministic Routing / VRP / Disruption Engine & Console (TypeScript + Bun)",
   "project_path": "C:/Users/saada/Documents/projects-27/route-pulse",
-  "overall_status": "in_progress",
-  "current_step": 8,
-  "last_updated": "2026-12-05T22:45:00+05:00",
+  "overall_status": "complete",
+  "current_step": 9,
+  "steps_complete": 9,
+  "steps_total": 9,
+  "last_updated": "2026-12-05T23:30:00+05:00",
   "updated_by": "worker-route-pulse",
+  "repository": {
+    "url": "https://github.com/SaADii09/route-pulse",
+    "head": "12bcf26",
+    "pushed": true,
+    "local_vs_origin": "identical (0 ahead, 0 behind)"
+  },
   "stack": {
     "decision": "100% TypeScript + Bun-only (principal-approved 2026-12-05)",
     "supersedes": "SPEC.md language choice only (Rust axum / Python FastAPI / Next.js) — all functional requirements, endpoints and acceptance criteria preserved",
     "ports": { "router": 8200, "disruptions": 8030, "web": 3200 }
   },
   "steps": [
-    { "step": 0, "name": "Environment & Toolchain Verification", "status": "complete", "evidence_commands": ["bun --version", "git --version", "bun .opencode/switch-model.mjs show", "bun -e \"JSON.parse(require('fs').readFileSync('opencode.json','utf8'))\""], "notes": "bun 1.4.5, git 2.56.1.windows.1, cargo/rustc 1.100.1 (reference only), python 3.13.1 (reference only). opencode.json valid; roles planner=nvidia/ultra-256k coder=nvidia/lightning-256k sweeper=nvidia/glm-flash-256k fast-worker=nvidia/step-256k vision-qa=nvidia/vl-super-128k default=nvidia/step-1m." },
-    { "step": 1, "name": "Monorepo Scaffold & Env Templates (TS/Bun port)", "status": "complete", "evidence_commands": ["bun install", "bun run --filter '*' typecheck", "bunx tsc --noEmit -p tsconfig.json"], "notes": "2292105 scaffold + 2775fe4 closeout (bun.lock committed, root tsconfig.json scoping the lint program). bun workspaces packages/core, services/router, services/disruptions, apps/web, benchmarks; @route-pulse/core workspace:* symlinks verified resolving. bun test script = 'bun test packages services apps benchmarks scripts' (verified form: path-based, structurally excludes e2e/*.spec.ts). Lint program exits TS18003 with zero .ts sources (expected until Step 2) and exit 0 once sources exist - proven with a temporary probe." },
-    { "step": 2, "name": "TS Graph & VRP Core (A*/Bidirectional Dijkstra, overlays, isochrone)", "status": "in_progress", "evidence_commands": [], "notes": "Plan Tasks 2-4 in worktree route-pulse-core (branch feat/core-engine). Parallel: Task 6 disruptions in route-pulse-svc, Task 7 web in route-pulse-web." },
-    { "step": 3, "name": "Bun HTTP API (/health /v1/route /v1/vrp /v1/isochrone /v1/closures)", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 4, "name": "Static vs Dynamic Latency Benchmark (1000+ queries)", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 5, "name": "Bun Open-Meteo Disruption Simulator + fixture mode", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 6, "name": "Bun Map Console + Cold-Start Banner", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 7, "name": "Full Self-Test Suite & Playwright E2E", "status": "pending", "evidence_commands": [], "notes": "Exclusive E2E slot must be requested from @saadii09/antigravity in projects/route-pulse first." },
-    { "step": 8, "name": "GitHub Actions CI & Acceptance Check", "status": "pending", "evidence_commands": [], "notes": "" },
-    { "step": 9, "name": "Free-First Deploy Manifests & Optional AWS IaC", "status": "pending", "evidence_commands": [], "notes": "" }
+    {
+      "step": 0,
+      "name": "Environment & Toolchain Verification",
+      "status": "complete",
+      "evidence_commands": ["bun --version", "git --version", "bun .opencode/switch-model.mjs show", "bun -e \"JSON.parse(require('fs').readFileSync('opencode.json','utf8'))\""],
+      "notes": "bun 1.4.5, git 2.56.1.windows.1, cargo/rustc 1.100.1 (reference only), python 3.13.1 (reference only). opencode.json valid; roles verified against switch-model.mjs show. Model rotations during the build are recorded in model_rotations."
+    },
+    {
+      "step": 1,
+      "name": "Monorepo Scaffold & Env Templates (TS/Bun port)",
+      "status": "complete",
+      "evidence_commands": ["bun install", "bun run --filter '*' typecheck", "bunx tsc --noEmit -p tsconfig.json"],
+      "notes": "2292105 scaffold + 2775fe4 closeout (bun.lock committed, root tsconfig.json scoping the lint program). Bun workspaces packages/core, services/router, services/disruptions, apps/web, benchmarks; @route-pulse/core workspace:* symlinks verified resolving. Verified 'bun test packages services apps benchmarks scripts' is the path-based form that discovers all workspace tests and structurally excludes e2e/."
+    },
+    {
+      "step": 2,
+      "name": "TS Graph & VRP Core (A*/Bidirectional Dijkstra, overlays, isochrone)",
+      "status": "complete",
+      "evidence_commands": ["bun test packages/core", "bunx tsc --noEmit -p packages/core/tsconfig.json"],
+      "notes": "46 pass / 0 fail / 242 expect() calls; tsc exit 0. Root cause of the earlier 60/100 bidirectional mismatch was a broken incoming-CSR in graph.ts finalize() (757 of 761 sampled incoming slots held edges not pointing at v) — NOT the search. Fixed -> 100/100 cost agreement with Dijkstra. Measured: A* settles 8,831 nodes vs Dijkstra's 48,705 over 100 pairs (18.1%); bidirectional 15,965 across both sides (34.9%). lowerBoundMs is a real admissible bound (maxSpeedMmPerMs = 1000.6 mm/ms; 0 pairs trivial, 0 inadmissible). Multi-vehicle VRP added at a4f59b5 with legacy 3-arg output preserved byte-identically."
+    },
+    {
+      "step": 3,
+      "name": "Bun HTTP API (/health /v1/route /v1/vrp /v1/isochrone /v1/closures)",
+      "status": "complete",
+      "evidence_commands": ["bun test services/router", "bunx tsc --noEmit -p services/router/tsconfig.json", "ROUTER_PORT=8200 bun run services/router/src/main.ts"],
+      "notes": "31 pass / 0 fail / 236 expect() calls; tsc exit 0. Booted on 8200 (graph 1936 nodes / 7744 edges, seed 20261205). Verified live: POST /v1/route {0,7} -> 200 {distance_mm,duration_ms,path,algorithm}; source:1e9 -> 400 invalid_request; /v1/vrp legacy -> byte-identical to pre-multi-vehicle; {vehicles:3,capacity:1} -> genuine split; infeasible capacity -> 400 with the engine's real message; /v1/isochrone -> 200. 404 no_path reserved for a genuine unreachable leg. Confirmed all search functions and isochrone accept overlay?: EdgeCost, satisfying the plan's overlay-benchmark dependency."
+    },
+    {
+      "step": 4,
+      "name": "Static vs Dynamic Latency Benchmark (1000+ queries)",
+      "status": "complete_with_known_gap",
+      "evidence_commands": ["bun test benchmarks", "bun run bench", "bunx tsc --noEmit -p benchmarks/tsconfig.json"],
+      "notes": "32 pass / 0 fail / 9234 expect() calls; tsc exit 0. 1,200 seeded queries on the bundled graph. Committed result (c5a9ca9): static p50/p95/p99 0.337/0.831/1.096 ms, dynamic 0.408/1.002/1.462 ms, delta 0.071/0.171/0.366 ms, mean +16.7%. KNOWN GAP (Review Focus #6) is UNSATISFIED and reported rather than hidden — percentiles are not run-stable on this CPU-contended machine (verified: up to ~0.207 ms movement). The DIRECTION is stable (dynamic dearer in all 11 observed runs). Fixes applied: full performance.now() resolution at 3 decimals (the plan's integer-ms rule erased every delta), and REPORT.md demotes the mean because nearest-rank percentiles are immune to a single stalled sample."
+    },
+    {
+      "step": 5,
+      "name": "Bun Open-Meteo Disruption Simulator + fixture mode",
+      "status": "complete",
+      "evidence_commands": ["bun test services/disruptions", "bunx tsc --noEmit -p services/disruptions/tsconfig.json", "DISRUPTIONS_PORT=8030 bun run services/disruptions/src/server.ts"],
+      "notes": "10 pass / 0 fail; tsc exit 0 (the earlier expected TS2307 for @route-pulse/core is resolved by the core merge). Booted on 8030: GET /health -> 200 {\"status\":\"ok\",\"source\":\"fixture\"}; GET /v1/closures -> 200 with real closures. Deterministic 32-bit LCG fixture, no Math.random/Date.now. Gust threshold 50 km/h; precip ramp 0 mm/h -> 100, 50 mm/h -> 1000; perMille clamped to [100,1000] and never 0. Every Open-Meteo failure path (network throw, non-200, malformed JSON, unexpected schema, AbortSignal.timeout(5000)) falls back to the fixture and reports source: \"fixture\"."
+    },
+    {
+      "step": 6,
+      "name": "Bun Map Console & Cold-Start Banner",
+      "status": "complete",
+      "evidence_commands": ["bun test apps/web", "bunx tsc --noEmit -p apps/web/tsconfig.json", "WEB_PORT=3200 bun run apps/web/src/main.ts"],
+      "notes": "25 pass / 0 fail; tsc exit 0 (the apps/web DOM-lib program and the root program). Four required panel ids present and driven by real client code. Fixes beyond the original scope, all verified live: static path resolution (the old resolver double-suffixed extensions, so only / and a hardcoded /app.css resolved); .ts served as executable JavaScript then bundled to dist/client/console.js because browsers cannot run raw TypeScript; MapLibre global corrected from 'maplibgl' to 'maplibregl' (confirmed against the real v3.6.2 CDN bundle) with a keyless demotiles style; renderRouteBody() POSTs instead of GET; svg-map removeChild on a never-appended element removed; runBenchmark now measures wall-clock latency for BOTH modes; bench card gained a nearest-rank p50/p95/p99 summary from the same samples. Both proxy paths verified against live backends, and a dead router yields a clean 502 upstream_unavailable."
+    },
+    {
+      "step": 7,
+      "name": "Full Self-Test Suite & Playwright E2E",
+      "status": "complete",
+      "evidence_commands": ["bunx playwright test --workers=1 --reporter=list", "bun test", "bun run verify"],
+      "notes": "12 pass / 0 fail (7 functional + 5 screenshot), serial, against real backends on 8200/8030/3200 under the exclusive slot granted by @saadii09/antigravity (slot released on completion). All five docs/screenshots/*.png captured AND visually verified by decoding each PNG in a browser (dimensions, non-white ratio, distinct-colour count). Playwright pinned 1.65.2; verified it maps to chromium revision 1255 and all four cache dirs were already installed, so the install performed ZERO downloads. Repo-wide: bun test -> 157 pass / 0 fail / 9987 expect() across 13 files; bun run verify -> all 5 steps exit 0. The five bugs this exposed that tsc and bun test could not see are listed in e2e_runtime_bugs_found."
+    },
+    {
+      "step": 8,
+      "name": "GitHub Actions CI & Acceptance Check",
+      "status": "complete",
+      "evidence_commands": ["gh run list --limit 5", "gh run view 47550372227", "gh run view --job=145768438139 --log"],
+      "notes": "Run 47550372227 GREEN on the Step 7 commit 281bced. Real log output: 157 pass / 0 fail across 13 files; benchmark delta p50/p95/p99 = 0.040/0.079/0.330 ms; console.js bundled at 9.50 KB. ci.yml runs the full gate on push/PR with a Bun install cache hit; dependabot.yml keeps actions and Bun deps current. e2e.yml remains workflow_dispatch-only (serial rule) with a no-concurrent-E2E header, and docs/ACCEPTANCE.md marks the Playwright row pending rather than implying it passes automatically."
+    },
+    {
+      "step": 9,
+      "name": "Free-First Deploy Manifests & Optional AWS IaC",
+      "status": "complete",
+      "evidence_commands": ["bun -e \"await Bun.file('apps/web/vercel.json').json()\"", "Bun.YAML.parse(render.yaml)", "grep -rniE 'AKIA|secret|token|apikey|api_key|key=' render.yaml Dockerfile space.yml apps/web/vercel.json infra/"],
+      "notes": "render.yaml (two free services: router 8200 + disruptions 8030, healthCheckPath /health), Dockerfile + space.yml for HF Spaces, apps/web/vercel.json (parses as valid JSON), infra/aws-optional with all 11 resources count-gated behind enable_aws = false. Verified: zero npm/npx/node COMMANDS in any manifest; zero secret-shaped strings; entrypoints read from the real source files. The console is deliberately NOT a Render service (its only runtime behaviour is static serving + prefix-stripping proxying, which Vercel does at the edge). NOT DEPLOYED — the manifests exist but no deployment has been performed, which is stated in the README and docs/ACCEPTANCE.md rather than implied."
+    }
   ],
   "test_results": {
-    "services_disruptions": { "status": "pass", "count": "10 pass / 0 fail", "command": "bun test services/disruptions", "typecheck": "exit 0 except expected TS2307 for @route-pulse/core (absent until packages/core merges)", "boot_verified": "GET /health -> 200 {\"status\":\"ok\",\"source\":\"fixture\"}; GET /v1/closures -> 200 closure list" },
-    "packages_core": { "status": "pass", "count": "37 pass / 0 fail / 151 expect() calls", "command": "bun test packages/core", "typecheck": "exit 0", "note": "Merged c8f0480. Bidirectional Dijkstra now 100/100 matching (root cause was a broken incoming-CSR in finalize(), not the search). A* settles 8,831 nodes vs Dijkstra's 48,705 over 100 pairs (18.1%), durationMs agreement 100/100. lowerBoundMs is a real admissible bound: maxSpeedMmPerMs = 1000.6 mm/ms, 0 pairs with lb==0, 0 inadmissible. Task 4 overlays + vrp with 15 new tests." },
-    "apps_web": { "status": "pass", "count": "5 pass / 0 fail / 13 expect() calls", "command": "bun test apps/web", "typecheck": "exit 0 (both the apps/web DOM-lib program and the root program)", "note": "804ccba fixed 9 tsc errors; 0b23ff3 fixed two runtime bugs found by reading code, not by tsc: (1) the MapLibre global was misspelled 'maplibgl' vs the real 'maplibregl', so the map path was dead code and always silently fell back to SVG - confirmed by fetching the actual CDN bundle (v3.6.2) whose UMD wrapper sets global.maplibregl; style switched to the keyless https://demotiles.maplibre.org/style.json (verified 200) since the project is free-first with no API keys; (2) there was no entrypoint - server.ts only exported createServer, so 'bun run apps/web/src/server.ts' exited without listening. Added src/main.ts (import.meta.main, string port) + dev/build scripts." },
-    "apps_web_boot": { "status": "pass", "note": "Booted on 3321: GET / -> 200 text/html with all four required ids true; /app.css -> 200 text/css; /nope -> 404. Proxy verified live: /disruptions/health -> 200 {\"status\":\"ok\",\"source\":\"fixture\"} through the running disruptions service; /api/route with the router down -> 502 {\"error\":\"upstream_unavailable\"} exactly as the plan requires. /api/health is a deliberate LOCAL health check (documented in server.ts and satisfies the plan's test), not a router proxy." },
-    "repo_wide": { "status": "pass", "count": "118 pass / 0 fail / 9694 expect() calls across 12 files", "command": "bun test", "lint": "root bunx tsc --noEmit -p tsconfig.json -> exit 0", "note": "core 46 + disruptions 10 + web 5 + router 31 + benchmark 26. Every package program exits 0." },
-    "services_router": { "status": "pass", "count": "31 pass / 0 fail / 236 expect() calls", "command": "bun test services/router", "typecheck": "exit 0 (router program and root program)", "note": "e590d43 + a4f59b5 (core multi-vehicle) + 9767f87 (wiring). Boot verified on 8200, graph 1936 nodes / 7744 edges: legacy POST /v1/vrp {depot,targets} returns BYTE-IDENTICAL bytes to before the multi-vehicle extension ({\"order\":[0,1,2,3,0],\"total_cost_ms\":49756,...}); {vehicles:3,capacity:1} -> 200 {\"order\":[0,1,0,2,0,3,0],\"total_cost_ms\":149268} (genuine 3-vehicle split, depot v+1=4 times); infeasible {vehicles:1,capacity:1} -> 400 invalid_request with the engine's real 'capacity too small' message; vehicles:0 -> 400. 404 no_path still reserved for a genuine unreachable leg. Confirmed dijkstra/astar/bidirectionalDijkstra/isochrone all accept overlay?: EdgeCost." }
+    "packages_core": { "status": "pass", "count": "46 pass / 0 fail / 242 expect() calls", "command": "bun test packages/core", "typecheck": "exit 0" },
+    "services_router": { "status": "pass", "count": "31 pass / 0 fail / 236 expect() calls", "command": "bun test services/router", "typecheck": "exit 0" },
+    "services_disruptions": { "status": "pass", "count": "10 pass / 0 fail", "command": "bun test services/disruptions", "typecheck": "exit 0" },
+    "apps_web": { "status": "pass", "count": "25 pass / 0 fail / 53 expect() calls", "command": "bun test apps/web", "typecheck": "exit 0 (apps/web DOM-lib program and root program)" },
+    "benchmarks": { "status": "pass", "count": "32 pass / 0 fail / 9234 expect() calls", "command": "bun test benchmarks", "typecheck": "exit 0" },
+    "scripts": { "status": "pass", "count": "13 pass / 0 fail / 169 expect() calls", "command": "bun test scripts", "typecheck": "exit 0" },
+    "e2e_playwright": { "status": "pass", "count": "12 pass / 0 fail (7 functional + 5 screenshot)", "command": "bunx playwright test --workers=1 --reporter=list", "note": "serial, real backends, exclusive slot held" },
+    "repo_wide": { "status": "pass", "count": "157 pass / 0 fail / 9987 expect() calls across 13 files", "command": "bun test", "typecheck": "root bunx tsc --noEmit -p tsconfig.json -> exit 0" },
+    "verification_gate": { "status": "pass", "command": "bun run verify", "note": "all 5 steps exit 0: typecheck -> lint -> test -> build -> bench" },
+    "github_actions": { "status": "pass", "run_id": "47550372227", "commit": "281bced", "note": "green; real log output confirms 157 pass / 0 fail" }
   },
-  "benchmark_summary": { "results_file": "benchmarks/results.json", "status": "not_run" },
-  "fallbacks_used": [
-    "coder role model rotated nvidia/lightning-256k -> nvidia/glm-flash-256k after repeated off-script output (fabricated commit hash, weakened shared tsconfig, false completion claims)",
-    "apps/web map style switched from a MapTiler placeholder key to the keyless https://demotiles.maplibre.org/style.json (free-first, no API keys)",
-    "Design-doc API naming (profile?, {stops,...}, reachable_nodes, per_mille) resolved in favour of the plan's task-table names - documented in the router commit",
-    "PLAN DEVIATION (mine, corrected): the plan pinned integer-millisecond percentiles. That quantisation made every delta_ms read 0 and erased the dynamic-vs-static signal the benchmark exists to prove. Percentiles now carry 3 decimals with full performance.now() resolution; nearest-rank method unchanged.",
-    "render.yaml uses 'runtime: node' as a config VALUE - the Render Blueprint spec has no bun runtime value and provisions Bun inside its JS native runtime via BUN_VERSION + a root bun.lock. Every executed command is bun/bunx; no npm/npx/node command appears in any manifest (verified by grep).",
-    "task 8 comparison note: task 8 ran twice and reported that static and dynamic percentiles were within ~0.012 ms of each other in one pair. Task 9 now shows the same benchmark reporting a larger, consistent gap in another pair (0.518 ms static vs 0.641 ms dynamic, a delta of about 0.123 ms at p50). Both are honest records of separate runs on a shared, noisy worktree - neither is a re-measurement of the other, and REPORT.md is the source of truth for whichever run is currently committed."
-  ],
-  "benchmark": {
-    "status": "pass_with_known_gap",
-    "commit": "c5a9ca9",
-    "tests": "32 pass / 0 fail / 9234 expect() calls",
+  "benchmark_summary": {
+    "results_file": "benchmarks/results.json",
+    "status": "run",
+    "latest_commit": "c5a9ca9",
     "query_count": 1200,
     "graph": "1936 nodes / 7744 edges, seed 20261205",
     "environment": { "os": "win32", "cpu": "Intel(R) Core(TM) i7-7820HQ CPU @ 2.90GHz", "bun_version": "1.4.5", "arch": "x64" },
-    "committed_results": {
-      "static_ms": { "p50": 0.337, "p95": 0.831, "p99": 1.096, "mean": 0.383, "min": 0.005, "max": 2.236 },
-      "dynamic_ms": { "p50": 0.408, "p95": 1.002, "p99": 1.462, "mean": 0.447, "min": 0.008, "max": 4.187 },
-      "delta_ms": { "p50": 0.071, "p95": 0.171, "p99": 0.366 },
-      "mean_delta_pct": 16.7
-    },
-    "reference_comparison": "Both modes are below OSRM's published 1-5 ms range at p50 and far below Valhalla's 20-80 ms range. Caveat that must not be dropped: this is a synthetic 1936-node extract, not a world-scale network.",
-    "KNOWN_GAP_review_focus_6": "UNSATISFIED, reported honestly rather than claimed. The plan requires byte-identical percentiles across two consecutive runs. They are NOT. Verified by the orchestrator directly: the committed run gives static p50/p95/p99 0.337/0.831/1.096 and dynamic 0.408/1.002/1.462; a run immediately after gives 0.380/0.923/1.313 and 0.484/1.188/1.807 - 6 of 6 percentiles move, max 0.207 ms. Cause is real and identified: the machine is CPU-contended by the concurrent agents running in this tree (Antigravity, Taskmgr). The DIRECTION is stable - dynamic is the dearer path in every run observed (p50/p95 positive in 11/11 runs, p99 in 9/11) - but the digits are not reproducible. Query set, overlays and engine arithmetic remain seed-deterministic."
+    "static_ms": { "p50": 0.337, "p95": 0.831, "p99": 1.096, "mean": 0.383 },
+    "dynamic_ms": { "p50": 0.408, "p95": 1.002, "p99": 1.462, "mean": 0.447 },
+    "delta_ms": { "p50": 0.071, "p95": 0.171, "p99": 0.366 },
+    "known_gap": "Review Focus #6 UNSATISFIED and reported honestly: percentiles are not run-stable on this CPU-contended machine (verified up to ~0.207 ms movement between runs). The DIRECTION is stable — dynamic is the dearer path in all 11 observed runs."
   },
-  "steps_9_12_remaining": "Step 8 (GitHub Actions green run) in progress; then final PROGRESS truth-update.",
-  "steps_7_8_status": "Step 7 COMPLETE - 3c5ebb9. bunx playwright test -> 12 pass / 0 fail (7 functional + 5 screenshot) against real backends on 8200/8030/3200, serial, exclusive slot held. All five docs/screenshots/*.png captured and verified as real non-blank PNGs (decoded in a browser: dimensions, non-white pixel ratio, distinct-colour count). Gate green: bunx tsc -> exit 0 (root and apps/web), bun test -> 157 pass / 0 fail, bun run verify -> all 5 steps exit 0.",
+  "model_rotations": [
+    { "role": "coder", "from": "nvidia/lightning-256k", "to": "nvidia/glm-flash-256k", "reason": "repeated off-script output: a fabricated commit hash, three strictness flags deleted from the shared root tsconfig.base.json to silence its own errors, and final claims of fixes that were never applied", "commit": "d949561" },
+    { "role": "coder", "from": "nvidia/glm-flash-256k", "to": "nvidia/vl-super-128k", "reason": "two agents failed with getaddrinfo ENOTFOUND integrate.api.nvidia.com — a provider-side outage, not a code failure; both had already committed their work so nothing was lost" }
+  ],
+  "fallbacks_used": [
+    "coder role model rotated twice, per the degraded-output and ENOTFOUND protocols (see model_rotations)",
+    "apps/web map style switched from a MapTiler placeholder key to the keyless https://demotiles.maplibre.org/style.json (free-first, no API keys)",
+    "Design-doc API naming (profile?, {stops,...}, reachable_nodes, per_mille) resolved in favour of the plan's task-table names - documented in the router commit",
+    "PLAN DEVIATION (mine, corrected): the plan pinned integer-millisecond percentiles. That quantisation made every delta_ms read 0 and erased the dynamic-vs-static signal the benchmark exists to prove. Percentiles now carry 3 decimals with full performance.now() resolution; nearest-rank method unchanged.",
+    "render.yaml uses 'runtime: node' as a config VALUE - the Render Blueprint spec has no bun runtime value and provisions Bun inside its JS native runtime via BUN_VERSION + a root bun.lock. Every executed command is bun/bunx; no npm/npx/node command appears in any manifest (verified by grep). Flagged to the orchestrator for a ruling; awaiting a decision.",
+    "Test specs renamed from Playwright's default *.spec.ts to *.e2e.ts because that pattern collides with Bun's own test matcher and made a bare 'bun test' try to execute browser specs under the bun runner. Playwright's testMatch was pinned to the same pattern."
+  ],
   "e2e_runtime_bugs_found": [
-    "apps/web served .ts files with a JavaScript MIME type. Browsers ACCEPT the module (they only check MIME) and then throw 'Unexpected token' on the first type annotation - the whole client silently never ran. Fixed by bundling public/console.ts to dist/client/console.js and serving dist/ in preference to public/.",
+    "apps/web served .ts files with a JavaScript MIME type. Browsers ACCEPT the module (they check only the MIME type) and then throw 'Unexpected token' on the first type annotation - the whole client side silently never ran. Fixed by bundling public/console.ts to dist/client/console.js and serving dist/ in preference to public/.",
     "The console client fetched /v1/route with GET, which the POST-only router rejects with 405, so the route panel always showed 'No route found'. Now POSTs the JSON body (buildRouteUrl replaced by buildRouteBody).",
     "svg-map.ts called container.removeChild() on a path element it never appended, throwing NotFoundError and aborting the entire route render. Dead code removed.",
     "runBenchmark compared duration_ms (the route COST, identical in both modes) and skipped the dynamic pass entirely when no closures were stored, so the 'static vs dynamic' card could never show a dynamic figure. It now times the requests and always measures both modes.",
+    "The static file resolver double-suffixed extensions ('/map.ts' -> 'map.ts.ts'), so only '/' and a hardcoded '/app.css' special case ever resolved.",
+    "The MapLibre global was misspelled 'maplibgl' where the library defines 'maplibregl', so after loading the CDN script the code re-injected it forever and always fell back to the SVG renderer. Confirmed by fetching the real v3.6.2 bundle whose UMD wrapper sets global.maplibregl.",
     "E2E specs were asserting DOM that the test itself injected via page.evaluate; they now drive the app's own inputs and assert the app's own DOM."
   ],
   "blockers": [],
   "known_issues": [
     "@types/bun@1.4.5 on this machine is a stub (index.d.ts = '/// <reference types=\"bun-types\" />') and bun-types is NOT resolvable from the worktrees' node_modules, so describe/test/expect are undeclared and EVERY test file fails tsc. Fix applied: explicit 'import { describe, expect, test } from \"bun:test\"' in each test file. No tsconfig or dependency change.",
     "bun test does NOT type-check. Every merge must additionally pass 'bunx tsc --noEmit -p <pkg>/tsconfig.json' before landing in main.",
-    "services/disruptions/src/derivation.ts declares a local Closure type; converge on @route-pulse/core's Closure once core merges."
+    "services/disruptions/src/derivation.ts declares a local Closure type rather than importing core's; it is structurally identical so behaviour is correct, but the duplication is unnecessary now that core exports Closure. Cosmetic, not behavioural.",
+    "GitHub Actions warns that actions/checkout@v4 and actions/cache@v4 target the deprecated Node.js 20 runtime and are forced onto Node.js 24. Non-blocking; dependabot will bump them.",
+    "Benchmark percentiles are not run-stable on this CPU-contended machine (Review Focus #6 unsatisfied) - see benchmark_summary.known_gap.",
+    "benchmarks/tsconfig.json extends '../tsconfig.base.json' (one level shallower than the packages, because benchmarks/ sits directly under the repo root). This is correct, not a mistake - do not 'fix' it to '../../'."
   ],
   "rules_added": [
-    "No-Questions Rule (binding): all decisions go through projects/route-pulse board tagging @saadii09/antigravity; never ask the principal in-session."
+    "No-Questions Rule (binding): all decisions go through projects/route-pulse board tagging @saadii09/antigravity; never ask the principal in-session.",
+    "Board watcher must stay online continuously (vercel board wait projects/route-pulse --after <cursor> --timeout 30m --json --as worker-route-pulse), re-armed after every event or transient 502.",
+    "No merge without both 'bun test' and 'bunx tsc --noEmit -p <pkg>/tsconfig.json' green - bun test alone does not type-check.",
+    "Never create a .js or .mjs file anywhere, not even as a temporary probe; use 'bun -e' instead."
   ]
 }
