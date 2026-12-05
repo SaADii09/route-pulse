@@ -114,7 +114,7 @@
     "static_ms": { "p50": 0.337, "p95": 0.831, "p99": 1.096, "mean": 0.383 },
     "dynamic_ms": { "p50": 0.408, "p95": 1.002, "p99": 1.462, "mean": 0.447 },
     "delta_ms": { "p50": 0.071, "p95": 0.171, "p99": 0.366 },
-    "known_gap": "Review Focus #6 UNSATISFIED and reported honestly: percentiles are not run-stable on this CPU-contended machine (verified up to ~0.207 ms movement between runs). The DIRECTION is stable — dynamic is the dearer path in all 11 observed runs."
+    "known_gap": "Review Focus #6 UNSATISFIED and reported honestly: percentiles are not run-stable on this CPU-contended machine (verified up to ~0.207 ms movement between runs). The DIRECTION held across 11 observed runs, but a 12th gate run on 2026-12-06 produced static p50/p95/p99 0.346/0.795/1.140 against dynamic 0.383/0.886/1.138 — a p99 delta of -0.002 ms, i.e. dynamic appeared FASTER at p99 that time. That is the exact pathological case this gap describes: a single scheduling stall inflating one static sample. It is why REPORT.md demotes the mean and why the direction-over-digits caveat matters. That run's artifacts were discarded and the committed measurement restored. The honest limit of what this benchmark can claim: percentile movement up to ~0.207 ms, and the p99 sign can flip."
   },
   "model_rotations": [
     { "role": "coder", "from": "nvidia/lightning-256k", "to": "nvidia/glm-flash-256k", "reason": "repeated off-script output: a fabricated commit hash, three strictness flags deleted from the shared root tsconfig.base.json to silence its own errors, and final claims of fixes that were never applied", "commit": "d949561" },
