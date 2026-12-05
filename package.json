@@ -8,7 +8,7 @@
     "lint": "bunx tsc --noEmit -p tsconfig.json",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test packages services apps benchmarks scripts",
-    "build": "echo \"build: no emit targets yet - Task 12 defines the build pipeline (bun run --filter '*' build)\"",
+    "build": "bun run --filter '*' build",
     "bench": "bun run --cwd benchmarks bench",
     "verify": "bun run scripts/verify.ts"
   },

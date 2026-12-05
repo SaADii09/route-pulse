@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "bench": "bun run src/bench.ts",
+    "build": "bunx tsc --noEmit -p tsconfig.json",
     "typecheck": "bunx tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
