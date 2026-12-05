@@ -1,0 +1,76 @@
+# render.yaml — Render Blueprint for RoutePulse's two backend services (free plan).
+#
+# Free-first policy:
+#   * Both services run on the `free` compute plan (0.1 CPU / 512 MB; spins
+#     down after ~15 minutes of inactivity and cold-starts on the next request).
+#   * The web console is deliberately NOT a Render service. It ships as a
+#     Vercel static project (see apps/web/vercel.json): the console's only
+#     runtime behaviour is static file serving plus /api and /disruptions
+#     proxying, which Vercel routes replicate at the edge without consuming
+#     any of Render's shared free instance-hours. Keeping the console off
+#     Render leaves the free pool to the two API services.
+#
+# Runtime notes (verified against Render docs, 2026-12):
+#   * The Blueprint spec has no dedicated `bun` runtime value. Render
+#     provisions Bun inside its JS native runtime when the service sets
+#     BUN_VERSION or when a bun.lock exists at the repo root (this repo has
+#     bun.lock at the root). Hence `runtime: node` + BUN_VERSION below, with
+#     every command being bun/bunx — never npm/npx/node.
+#   * A web service must bind 0.0.0.0 on the port Render expects (the PORT
+#     env var, default 10000). We align PORT with each service's own port
+#     variable so the app's bind and Render's expectation are identical.
+
+services:
+  # Router service: bundled-graph routing API.
+  # Entrypoint (verified): services/router/src/main.ts
+  #   reads ROUTER_PORT (default 8200) and GRAPH_SEED (default 20261205).
+  # Health endpoint (verified in services/router/src/server.ts): GET /health.
+  - type: web
+    name: route-pulse-router
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: bun install --frozen-lockfile
+    startCommand: bun run services/router/src/main.ts
+    healthCheckPath: /health
+    envVars:
+      - key: BUN_VERSION
+        value: 1.4.5
+      - key: PORT
+        value: "8200"
+      - key: ROUTER_PORT
+        value: "8200"
+      - key: GRAPH_SEED
+        value: "20261205"
+
+  # Disruptions service: closure-overlay API.
+  # Entrypoint (verified): services/disruptions/src/server.ts
+  #   reads DISRUPTIONS_PORT (default 8030), DISRUPTIONS_FIXTURE and
+  #   OPEN_METEO_BASE_URL.
+  # Health endpoint (verified in that file): GET /health.
+  - type: web
+    name: route-pulse-disruptions
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: bun install --frozen-lockfile
+    startCommand: bun run services/disruptions/src/server.ts
+    healthCheckPath: /health
+    envVars:
+      - key: BUN_VERSION
+        value: 1.4.5
+      - key: PORT
+        value: "8030"
+      - key: DISRUPTIONS_PORT
+        value: "8030"
+      # 0 = live Open-Meteo fetch allowed, with automatic fixture fallback.
+      - key: DISRUPTIONS_FIXTURE
+        value: "0"
+      # Public upstream API documented in .env.example (third-party endpoint,
+      # not a project host and not a credential).
+      - key: OPEN_METEO_BASE_URL
+        value: https://api.open-meteo.com/v1/forecast
+
+# BENCH_QUERIES / CLOSURE_PER_MILLE from .env.example are intentionally not
+# set here: they are read by the benchmarks workspace only, not by either
+# service in this blueprint.

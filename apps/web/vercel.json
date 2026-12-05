@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "${WEB_API_BASE}/$1",
+      "env": ["WEB_API_BASE"]
+    },
+    {
+      "src": "/disruptions/(.*)",
+      "dest": "${DISRUPTIONS_API_BASE}/$1",
+      "env": ["DISRUPTIONS_API_BASE"]
+    }
+  ]
+}

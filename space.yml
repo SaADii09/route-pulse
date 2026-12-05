@@ -1,0 +1,20 @@
+# RoutePulse — Hugging Face Spaces metadata (Docker SDK).
+#
+# Hugging Face Spaces reads Space configuration from the YAML front-matter at
+# the very top of the Space repository's README.md. This file is the
+# checked-in mirror of that front-matter so the Space is provisioned as a
+# plain Docker Space (sdk: docker) — never Gradio or Streamlit. When creating
+# the Space, paste the fields below between `---` markers at the top of the
+# Space's README.md.
+#
+# The container this SDK builds is defined by ./Dockerfile and serves the
+# router on app_port 7860 (ROUTER_PORT is preset to 7860 in the Dockerfile).
+
+title: RoutePulse Router
+emoji: 🛰️
+colorFrom: blue
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+short_description: Deterministic bundled-graph routing API (Bun)
