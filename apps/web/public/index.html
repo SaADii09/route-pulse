@@ -14,6 +14,38 @@
     Free tier: cold start may be slow. <a href="#" id="refresh-banner">Refresh</a>.
   </div>
 
+  <!-- Route panel inputs -->
+  <form id="route-form" style="margin:1rem 0; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:end;">
+    <label>Source <input type="number" id="route-source" min="0" max="1935" placeholder="0" style="width:80px;" /></label>
+    <label>Target <input type="number" id="route-target" min="0" max="1935" placeholder="100" style="width:80px;" /></label>
+    <label>Algorithm
+      <select id="route-algorithm" style="width:140px;">
+        <option value="dijkstra">Dijkstra</option>
+        <option value="astar">A*</option>
+        <option value="bidirectional">Bidirectional</option>
+      </select>
+    </label>
+    <button type="submit" id="route-go">Go</button>
+  </form>
+  <div id="map-canvas" style="width:100%; height:400px; border:1px solid #e0e0e0; border-radius:4px; margin-bottom:1rem;"></div>
+
+  <!-- Closure panel inputs -->
+  <form id="closure-form" style="margin:1rem 0; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:end;">
+    <label>Edge ID <input type="number" id="closure-edge" min="0" max="7743" placeholder="edge" style="width:90px;" /></label>
+    <label>Reason <input type="text" id="closure-reason" placeholder="roadwork" style="width:140px;" /></label>
+    <label>Per-mille <input type="number" id="closure-permille" min="1" max="1000" value="1000" style="width:80px;" /></label>
+    <button type="button" id="closure-apply">Apply Closure</button>
+    <button type="button" id="closure-reset">Reset Closures</button>
+  </form>
+
+  <!-- Bench panel inputs -->
+  <form id="bench-form" style="margin:1rem 0; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:end;">
+    <label>Source <input type="number" id="bench-source" min="0" max="1935" placeholder="0" style="width:80px;" /></label>
+    <label>Target <input type="number" id="bench-target" min="0" max="1935" placeholder="100" style="width:80px;" /></label>
+    <button type="submit" id="bench-run">Run Benchmark</button>
+  </form>
+
   <script type="module" src="/map.ts"></script>
+  <script type="module" src="/console.ts"></script>
 </body>
 </html>
