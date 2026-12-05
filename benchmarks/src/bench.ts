@@ -6,8 +6,9 @@
 //   - dynamic mode: per-query seeded closure overlays (~CLOSURE_PER_MILLE of
 //     edges closed, deterministic from the seed)
 // with a warm-up pass excluded from the statistics, per-sample
-// performance.now() timing quantized to whole milliseconds (integer inputs
-// for the nearest-rank percentiles), and the published OSRM (1–5 ms) /
+// performance.now() timing kept at FULL resolution (no rounding anywhere on
+// the measurement path; reported figures are rounded to 3 decimal places
+// after the fact in percentile.ts), and the published OSRM (1–5 ms) /
 // Valhalla (20–80 ms) reference ranges recorded alongside.
 //
 // Entry point (import.meta.main) writes benchmarks/results.json,
@@ -21,7 +22,7 @@
 import os from "node:os";
 import { bundledGraph, dijkstra, emptyOverlay } from "@route-pulse/core";
 import { generateQueries } from "./queries";
-import { sampleStats, type SampleStats } from "./percentile";
+import { MS_DECIMALS, roundTo, sampleStats, type SampleStats } from "./percentile";
 import {
   PREVIOUS_RESULTS_PATH,
   REPORT_MD_PATH,
@@ -119,8 +120,10 @@ export function runBenchmark(config: BenchConfig): BenchmarkResults {
   }
 
   // Timed passes. static first, then dynamic (plan order); each sample is
-  // one query between two clock reads, quantized to whole milliseconds so
-  // the nearest-rank percentiles stay integers.
+  // one query between two clock reads, stored as the raw `t1 - t0`
+  // difference. Quantising to whole milliseconds collapsed every percentile
+  // to 0/1/2 and every delta_ms to 0 — the engine is sub-millisecond on this
+  // graph. Rounding happens once, after the measurement, in sampleStats.
   const staticSamples: number[] = [];
   const dynamicSamples: number[] = [];
   let staticNoPath = 0;
@@ -130,14 +133,14 @@ export function runBenchmark(config: BenchConfig): BenchmarkResults {
     const t0 = clock();
     const result = dijkstra(graph, q.source, q.target, staticOverlay);
     const t1 = clock();
-    staticSamples.push(Math.round(t1 - t0));
+    staticSamples.push(t1 - t0);
     if (result === null) staticNoPath++;
   }
   for (const q of queries) {
     const t0 = clock();
     const result = dijkstra(graph, q.source, q.target, q.overlay);
     const t1 = clock();
-    dynamicSamples.push(Math.round(t1 - t0));
+    dynamicSamples.push(t1 - t0);
     if (result === null) dynamicNoPath++;
   }
 
@@ -152,6 +155,12 @@ export function runBenchmark(config: BenchConfig): BenchmarkResults {
   const staticStats = sampleStats(staticSamples);
   const dynamicStats = sampleStats(dynamicSamples);
 
+  // delta_ms is dynamic minus static per percentile. Both operands are
+  // already rounded to MS_DECIMALS, so re-round the difference to keep the
+  // reported value free of binary-float artefacts (0.392 - 0.288 prints as
+  // 0.10400000000000001 otherwise).
+  const delta = (a: number, b: number): number => roundTo(a - b, MS_DECIMALS);
+
   return {
     schema_version: SCHEMA_VERSION,
     generated_at: new Date().toISOString(),
@@ -161,9 +170,9 @@ export function runBenchmark(config: BenchConfig): BenchmarkResults {
     static_ms: staticStats,
     dynamic_ms: dynamicStats,
     delta_ms: {
-      p50: dynamicStats.p50 - staticStats.p50,
-      p95: dynamicStats.p95 - staticStats.p95,
-      p99: dynamicStats.p99 - staticStats.p99,
+      p50: delta(dynamicStats.p50, staticStats.p50),
+      p95: delta(dynamicStats.p95, staticStats.p95),
+      p99: delta(dynamicStats.p99, staticStats.p99),
     },
     reference_ranges: { osrm_ms: OSRM_MS, valhalla_ms: VALHALLA_MS },
   };
@@ -200,6 +209,11 @@ function serialize(results: BenchmarkResults): string {
   return JSON.stringify(results, null, 2) + "\n";
 }
 
+/** Millisecond figures for the log line, at the reported precision. */
+function ms(value: number): string {
+  return value.toFixed(MS_DECIMALS);
+}
+
 /**
  * Run the benchmark and write results.json, REPORT.md, and the
  * results.local.json archive the next run compares against.
@@ -219,13 +233,13 @@ export async function main(): Promise<void> {
   const s = results.static_ms;
   const d = results.dynamic_ms;
   console.log(
-    `[bench] static  p50/p95/p99 = ${s.p50}/${s.p95}/${s.p99} ms (mean ${s.mean}, min ${s.min}, max ${s.max})`
+    `[bench] static  p50/p95/p99 = ${ms(s.p50)}/${ms(s.p95)}/${ms(s.p99)} ms (mean ${ms(s.mean)}, min ${ms(s.min)}, max ${ms(s.max)})`
   );
   console.log(
-    `[bench] dynamic p50/p95/p99 = ${d.p50}/${d.p95}/${d.p99} ms (mean ${d.mean}, min ${d.min}, max ${d.max})`
+    `[bench] dynamic p50/p95/p99 = ${ms(d.p50)}/${ms(d.p95)}/${ms(d.p99)} ms (mean ${ms(d.mean)}, min ${ms(d.min)}, max ${ms(d.max)})`
   );
   console.log(
-    `[bench] delta p50/p95/p99 = ${results.delta_ms.p50}/${results.delta_ms.p95}/${results.delta_ms.p99} ms`
+    `[bench] delta p50/p95/p99 = ${ms(results.delta_ms.p50)}/${ms(results.delta_ms.p95)}/${ms(results.delta_ms.p99)} ms`
   );
   console.log(`[bench] wrote ${RESULTS_JSON_PATH} and ${REPORT_MD_PATH}`);
   if (previous !== null) {

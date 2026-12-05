@@ -38,13 +38,27 @@ describe("renderReport", () => {
     expect(md).toContain("win32");
     expect(md).toContain("1.4.5");
     expect(md).toContain("x64");
-    // static / dynamic / delta percentiles all appear as printed cells.
-    expect(md).toContain("| 1 | 2 | 1 |"); // p50 row: static 1, dynamic 2, delta 1
-    expect(md).toContain("| 2 | 3 | 1 |"); // p95 row
-    expect(md).toContain("| 3 | 4 | 1 |"); // p99 row
+    // static / dynamic / delta percentiles all appear as printed cells, at
+    // the reported 3-decimal precision.
+    expect(md).toContain("| 1.000 | 2.000 | 1.000 |"); // p50 row
+    expect(md).toContain("| 2.000 | 3.000 | 1.000 |"); // p95 row
+    expect(md).toContain("| 3.000 | 4.000 | 1.000 |"); // p99 row
+    expect(md).toContain("| 1.200 | 2.100 | 0.900 |"); // mean row
   });
 
-  test("covers methodology: timer overhead, quantization, warm-up, nearest-rank", () => {
+  test("states the measured dynamic-vs-static delta, per percentile and on the mean", () => {
+    const md = renderReport(fixture());
+    // Per-percentile delta comes from delta_ms; the mean delta and the
+    // percentage are computed from static_ms/dynamic_ms means, not invented.
+    expect(md).toContain("1.000 ms at p50");
+    expect(md).toContain("1.000 ms at p95");
+    expect(md).toContain("1.000 ms at p99");
+    expect(md).toContain("0.900 ms on the mean");
+    expect(md).toContain("+75.0%");
+    expect(md).toContain("1.200 ms static vs 2.100 ms dynamic");
+  });
+
+  test("covers methodology: timer overhead, full-resolution timing, warm-up, nearest-rank", () => {
     const md = renderReport(fixture());
     expect(md).toContain("performance.now");
     expect(md).toContain("overhead");
@@ -54,6 +68,10 @@ describe("renderReport", () => {
     expect(md).toContain("in-process");
     expect(md).toContain("emptyOverlay");
     expect(md).toContain("overlayFromClosures");
+    // Precision policy is documented and the removed quantisation is named.
+    expect(md).toContain("3 decimal places");
+    expect(md).toContain("Math.round");
+    expect(md).toContain("Precision note");
   });
 
   test("compares against both published reference ranges", () => {
@@ -97,7 +115,6 @@ describe("renderReport", () => {
   test("reports identical percentiles as identical", () => {
     const r = fixture();
     const md = renderReport(r, r);
-    expect(md).toContain("identical");
-    expect(md).not.toContain("differ");
+    expect(md).toContain("All six reported percentile values are identical");
   });
 });

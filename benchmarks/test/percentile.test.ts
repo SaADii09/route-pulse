@@ -3,8 +3,13 @@
 // Pinned by the plan: nearest-rank on [1..100] gives p50 === 50, p95 === 95,
 // p99 === 99; a single-element array returns that element for all three; an
 // empty array THROWS (never a silent 0).
+//
+// Extended for the sub-millisecond precision fix: a fractional input is
+// picked VERBATIM (nearest-rank is an index pick, not an interpolation, so
+// nothing is averaged or quantised), and sampleStats reports its figures at
+// 3 decimal places.
 import { describe, expect, test } from "bun:test";
-import { percentile, sampleStats } from "../src/percentile";
+import { MS_DECIMALS, percentile, roundTo, sampleStats } from "../src/percentile";
 
 describe("percentile (nearest-rank)", () => {
   test("[1..100] gives p50=50, p95=95, p99=99", () => {
@@ -48,6 +53,18 @@ describe("percentile (nearest-rank)", () => {
     expect(Number.isInteger(percentile(values, 99))).toBe(true);
   });
 
+  test("fractional inputs are picked verbatim - no rounding, no interpolation", () => {
+    // sorted [0.0005, 0.1234, 0.5005, 0.75, 0.9876]; ranks 3, 5, 5.
+    const values = [0.1234, 0.9876, 0.5005, 0.0005, 0.75];
+    expect(percentile(values, 50)).toBe(0.5005);
+    expect(percentile(values, 95)).toBe(0.9876);
+    expect(percentile(values, 99)).toBe(0.9876);
+    // A sub-millisecond distribution must NOT collapse towards 0/1.
+    const sub = [0.2921, 0.2843, 0.3017, 0.3888, 0.3902, 0.2855];
+    expect(percentile(sub, 50)).toBe(0.2921);
+    expect(percentile(sub, 99)).toBe(0.3902);
+  });
+
   test("rejects invalid p", () => {
     expect(() => percentile([1, 2, 3], 0)).toThrow();
     expect(() => percentile([1, 2, 3], 101)).toThrow();
@@ -70,5 +87,34 @@ describe("sampleStats", () => {
 
   test("empty input throws", () => {
     expect(() => sampleStats([])).toThrow();
+  });
+
+  test("reports fractional inputs at 3-decimal precision", () => {
+    // sorted [0.12345, 0.55555, 0.98765]; n = 3 -> ranks 2, 3, 3.
+    const s = sampleStats([0.12345, 0.98765, 0.55555]);
+    expect(s.p50).toBe(0.556);
+    expect(s.p95).toBe(0.988);
+    expect(s.p99).toBe(0.988);
+    expect(s.mean).toBe(0.556); // 1.6666500000000001 / 3, rounded to 3
+    expect(s.min).toBe(0.123);
+    expect(s.max).toBe(0.988);
+    for (const v of [s.p50, s.p95, s.p99, s.mean, s.min, s.max]) {
+      expect(v).toBe(Math.round(v * 10 ** MS_DECIMALS) / 10 ** MS_DECIMALS);
+    }
+  });
+});
+
+describe("roundTo", () => {
+  test("rounds to the requested number of decimals", () => {
+    expect(roundTo(0.12345, 3)).toBe(0.123);
+    expect(roundTo(0.98765, 3)).toBe(0.988);
+    expect(roundTo(1.5, 0)).toBe(2);
+    expect(roundTo(2.0004, 3)).toBe(2);
+    expect(MS_DECIMALS).toBe(3);
+  });
+
+  test("rejects a nonsensical decimals argument", () => {
+    expect(() => roundTo(1, 1.5)).toThrow();
+    expect(() => roundTo(1, -1)).toThrow();
   });
 });
