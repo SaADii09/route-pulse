@@ -179,39 +179,46 @@ test.describe("RoutePulse console screenshots", () => {
     }
   });
 
-  test("cold-start-banner.png — the cold-start banner", async ({ page }) => {
+  test("cold-start-banner.png - the cold-start banner", async ({ page }) => {
+    // Reveal the banner through the APP'S OWN code path. The app shows it when
+    // a request it makes fails (a cold upstream is exactly the case the banner
+    // is worded for). Its renderColdStartBanner() hides it by BOTH adding the
+    // class and setting style.display = "none", so stripping the class by hand
+    // is not enough and would not prove the app can reveal it either.
+    //
+    // Block the route endpoint at the network layer so the console's own
+    // fetch fails, then trigger a route lookup by submitting the real form.
+    await page.route("**/api/v1/route", (route) => route.abort());
     await page.goto("/");
-    // The served HTML ships the banner with class "banner hidden"; reveal it
-    // so the capture shows the real banner content.
-    await page.evaluate(() => {
-      const banner = document.querySelector("#cold-start-banner");
-      if (banner === null) throw new Error("#cold-start-banner not found in DOM");
-      banner.classList.remove("hidden");
-    });
-
-    await captureFullPage(page, "cold-start-banner.png");
+    await page.fill("#route-source", "0");
+    await page.fill("#route-target", "7");
+    await page.click("#route-go");
 
     const banner = page.locator("#cold-start-banner");
-    await expect(banner).toBeVisible();
+    await expect(banner).toBeVisible({ timeout: 15_000 });
+    await captureFullPage(page, "cold-start-banner.png");
     await expect(banner).toContainText(/cold start/i);
+    // The reveal must have come from the app, not a hand-edited DOM.
+    await expect(banner).not.toHaveClass(/hidden/);
   });
 });
 
+// WebGL must be killed for the whole FILE, not just one describe block:
+// Playwright forbids `test.use({ launchOptions })` inside a describe group
+// because changing launch options forces a brand-new worker. Since the only
+// test in this file needs WebGL off, the flags live here at file scope, which
+// also keeps every screenshot run under the same browser profile.
+test.use({
+  launchOptions: {
+    // Kill WebGL at the browser level: no GPU compositing, no software
+    // rasterizer fallback, and both WebGL versions switched off. Under
+    // these flags canvas.getContext("webgl2"/"webgl") returns null, which
+    // is exactly the app's checkWebGL() fallback condition.
+    args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-webgl", "--disable-webgl2"],
+  },
+});
+
 test.describe("SVG fallback (WebGL disabled)", () => {
-  test.use({
-    launchOptions: {
-      // Kill WebGL at the browser level: no GPU compositing, no software
-      // rasterizer fallback, and both WebGL versions switched off. Under
-      // these flags canvas.getContext("webgl2"/"webgl") returns null, which
-      // is exactly the app's checkWebGL() fallback condition.
-      args: [
-        "--disable-gpu",
-        "--disable-software-rasterizer",
-        "--disable-webgl",
-        "--disable-webgl2",
-      ],
-    },
-  });
 
   test("svg-fallback.png — the map with WebGL disabled, SVG renderer instead of MapLibre canvas", async ({
     page,

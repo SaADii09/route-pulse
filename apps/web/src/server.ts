@@ -14,12 +14,14 @@ const contentTypeMap: Record<string, string> = {
   ".html": "text/html",
   ".css": "text/css",
   ".js": "application/javascript",
-  // Browsers refuse to run an ES module script whose MIME type is not a
-  // JavaScript type — `application/typescript` makes `<script type="module"
-  // src="/map.ts">` silently do nothing, so the console's whole client side
-  // (map rendering, closure injector, benchmark card) never executes.
-  // TypeScript is served as executable JavaScript: it is transpiled on the fly
-  // only in dev, but the module contract a browser enforces is the MIME type.
+  // A `.ts` file served with a JavaScript MIME type is ACCEPTED by the module
+  // loader (browsers only check the MIME type) and then throws on the first
+  // type annotation. TypeScript is therefore never served as a client entry:
+  // the build step bundles public/console.ts to dist/console.js (see
+  // apps/web/package.json), and index.html loads that bundle. The `.ts` entry
+  // stays here only so the raw source is still fetchable for debugging, with
+  // the correct type so dev-time tooling sees it as script, not an unknown
+  // binary.
   ".ts": "text/javascript",
   ".json": "application/json",
   ".png": "image/png",
@@ -50,6 +52,12 @@ async function fileExists(filePath: string): Promise<boolean> {
 
 // Public directory resolved from import.meta.url
 const PUBLIC_DIR = join(__dirname, "..", "public");
+// Browsers cannot execute TypeScript: a `.ts` file served with a JavaScript
+// MIME type is *accepted* by the module loader and then fails to parse on the
+// first type annotation (`Unexpected token ':'`). The client is therefore
+// bundled to real JavaScript by the build step, and the bundle is served in
+// preference to the raw sources.
+const DIST_DIR = join(__dirname, "..", "dist");
 
 // Create and return the Bun.serve server
 export default function createServer(config: {
@@ -119,18 +127,17 @@ export default function createServer(config: {
 
       // --- Static file serving ---
 
-      // Serve the file that actually exists at PUBLIC_DIR + pathname. The
+      // Serve the file that actually exists under one of the static roots. The
       // previous implementation appended a known extension onto the requested
       // path, which double-suffixed anything that already carried one
       // ("/map.ts" -> "map.ts.ts") — so only "/" and a hardcoded "/app.css"
-      // special case ever resolved. Resolve the real path and derive the MIME
-      // type from its own extension instead.
-      // Never escape PUBLIC_DIR: reject any path that normalises outside it.
-      const staticPath = join(PUBLIC_DIR, decodeURIComponent(pathname));
-      if (staticPath.startsWith(PUBLIC_DIR)) {
-        if (await fileExists(staticPath)) {
-          const file = Bun.file(staticPath);
-          return new Response(file, {
+      // special case ever resolved. Resolve the real path, derive the MIME type
+      // from its own extension, and never escape a static root.
+      const relative = decodeURIComponent(pathname);
+      for (const root of [DIST_DIR, PUBLIC_DIR]) {
+        const staticPath = join(root, relative.replace(/^\/+/, ""));
+        if (staticPath.startsWith(root) && (await fileExists(staticPath))) {
+          return new Response(Bun.file(staticPath), {
             headers: { "content-type": getContentType(staticPath) },
           });
         }

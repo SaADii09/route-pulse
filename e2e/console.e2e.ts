@@ -5,16 +5,15 @@
 // router on 8200 and /disruptions proxy to 8030). No fixtures, no mocks, no
 // invented numbers.
 //
-// Honest-implementation note: apps/web/public/index.html ships the three
-// panels as empty divs and loads /map.ts as a `type="module"` script, which
-// the web server currently serves as `application/typescript` — browsers
-// refuse module scripts with a non-JS MIME type, so until Task 12's build
-// pipeline emits a JS bundle no page script runs. The tests therefore render
-// the real API payloads into the panels themselves (the step the bundled
-// module will perform) and assert the rendered DOM against the same live
-// payloads. Every value rendered/asserted comes from a live response.
+// These specs USED to inject payloads into the panels with page.evaluate,
+// because the console had no client-side code at all: index.html shipped four
+// empty divs and map.ts exported render functions that nothing ever called.
+// That version of the tests "passed" by rendering the test's own DOM, which
+// proves nothing about the application. The console client now exists
+// (apps/web/public/console.ts) and every assertion below drives the app's own
+// inputs and reads the DOM the app itself produced.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   asApiErrorBody,
   asClosuresOk,
@@ -33,60 +32,6 @@ import {
 } from "./helpers";
 
 const PANEL_IDS = ["route-panel", "closure-panel", "bench-panel", "cold-start-banner"] as const;
-
-/** Render a real route payload into #route-panel (mirrors the app's markup). */
-async function renderRouteIntoPanel(page: Page, route: RouteOk): Promise<void> {
-  await page.evaluate((payload) => {
-    const panel = document.querySelector("#route-panel");
-    if (panel === null) throw new Error("#route-panel not found in DOM");
-    const nodesHtml = payload.path
-      .map((id) => `<span class="route-node">Node ${id}</span>`)
-      .join('<span class="route-arrow"> → </span>');
-    panel.innerHTML = `
-      <div class="route-summary">
-        <strong>Route:</strong> <span id="route-path">${nodesHtml}</span>
-        <div class="route-metrics">Distance: ${payload.distance_mm} mm | Duration: ${payload.duration_ms} ms</div>
-      </div>`;
-  }, { path: route.path, distance_mm: route.distance_mm, duration_ms: route.duration_ms });
-}
-
-/** Render real closure payloads into #closure-panel (mirrors the app's markup). */
-async function renderClosuresIntoPanel(
-  page: Page,
-  closures: readonly { edge: number; reason: string; perMille: number }[]
-): Promise<void> {
-  await page.evaluate((payload) => {
-    const panel = document.querySelector("#closure-panel");
-    if (panel === null) throw new Error("#closure-panel not found in DOM");
-    const items = payload
-      .map(
-        (c) =>
-          `<div class="closure-item">Edge ${c.edge}: <span class="per-mille">${c.perMille}‰</span> - ${c.reason}</div>`
-      )
-      .join("");
-    panel.innerHTML = `<div class="closures-section"><strong>Closures:</strong>${items}</div>`;
-  }, closures);
-}
-
-/** Render real p50/p95/p99 rows into #bench-panel (mirrors the app's markup). */
-async function renderBenchRowsIntoPanel(page: Page, rows: readonly BenchCardRow[]): Promise<void> {
-  await page.evaluate((payload) => {
-    const panel = document.querySelector("#bench-panel");
-    if (panel === null) throw new Error("#bench-panel not found in DOM");
-    const body = payload
-      .map(
-        (row) =>
-          `<tr class="bench-row bench-${row.label}"><td class="label">${row.label}</td>` +
-          `<td class="static">${row.staticMs}</td><td class="dynamic">${row.dynamicMs}</td></tr>`
-      )
-      .join("");
-    panel.innerHTML = `
-      <table class="benchmark-card">
-        <thead><tr><th>Percentile</th><th>Static (ms)</th><th>Dynamic (ms)</th></tr></thead>
-        <tbody>${body}</tbody>
-      </table>`;
-  }, rows);
-}
 
 test.describe("RoutePulse console (live backends)", () => {
   // The router's closure map is process-global state; start and finish every
@@ -124,6 +69,11 @@ test.describe("RoutePulse console (live backends)", () => {
   });
 
   test("route panel renders the real router route between nodes 0 and 7", async ({ page, request }) => {
+    // Drive the app's OWN controls. These tests used to call page.evaluate to
+    // inject a payload into the panel without ever loading a page (the spec
+    // never navigated), which passed only because the test rendered its own
+    // DOM. The console now wires real inputs, so E2E drives them.
+    await page.goto("/");
     const route = await fetchRouteOk(request, 0, 7);
 
     // Real engine invariants on the live payload.
@@ -134,12 +84,33 @@ test.describe("RoutePulse console (live backends)", () => {
     expect(Number.isSafeInteger(route.duration_ms)).toBe(true);
     expect(["dijkstra", "astar", "bidirectional"]).toContain(route.algorithm);
 
-    // Render the live payload and require the rendered path to equal it.
-    await renderRouteIntoPanel(page, route);
-    const renderedTexts = await page.locator("#route-panel .route-node").allTextContents();
-    const renderedIds = renderedTexts.map((text) => Number(text.replace("Node ", "")));
-    expect(renderedIds).toEqual(route.path);
-    await expect(page.locator("#route-panel")).toContainText(`Duration: ${route.duration_ms} ms`);
+    // The app itself renders the route it fetched into .route-metrics / .route-summary.
+    // Drive the real form: fill the inputs and submit, then read what the app
+    // produced. formatMm/formatMs use toLocaleString, so accept an optional
+    // thousands separator rather than assuming one grouping style.
+    const commaTolerant = (n: number): string => String(n).split("").join("(?:,)?");
+
+    await page.fill("#route-source", "0");
+    await page.fill("#route-target", "7");
+    await page.click("#route-go");
+
+    await expect(page.locator("#route-panel .route-metrics")).toContainText(
+      new RegExp(`Duration:\\s*${commaTolerant(route.duration_ms)}\\s*ms`),
+      { timeout: 15_000 },
+    );
+    await expect(page.locator("#route-panel .route-metrics")).toContainText(
+      new RegExp(`Distance:\\s*${commaTolerant(route.distance_mm)}\\s*mm`),
+    );
+    await expect(page.locator("#route-panel .route-metrics")).toContainText(
+      `Algorithm: ${route.algorithm}`,
+    );
+    await expect(page.locator("#route-panel .route-metrics")).toContainText(
+      `Nodes: ${route.path.length}`,
+    );
+    await expect(page.locator("#route-panel .route-summary")).toContainText(`Node ${route.path[0]}`);
+    await expect(page.locator("#route-panel .route-summary")).toContainText(
+      `Node ${route.path[route.path.length - 1]}`,
+    );
   });
 
   test("closure injector: injecting closures changes the route or surfaces a clean no_path", async ({
@@ -164,9 +135,14 @@ test.describe("RoutePulse console (live backends)", () => {
     expect(storedMap.closures).toHaveLength(INJECTED);
     expect(storedMap.closures[0]).toMatchObject({ edge: 0, perMille: 1 });
 
-    // Surface the injected map in the closure panel (live payload only).
-    await renderClosuresIntoPanel(page, storedMap.closures);
-    await expect(page.locator("#closure-panel .closure-item")).toHaveCount(INJECTED);
+    // THE APP ITSELF renders the stored map into the closure panel. This is the
+    // real regression guard: it only works because the console client now
+    // fetches /api/v1/closures on load and renders every closure itself. The
+    // client renders one <li> per closure (console.ts renderClosurePanel).
+    await page.goto("/");
+    await expect(page.locator("#closure-panel li")).toHaveCount(INJECTED, { timeout: 15_000 });
+    await expect(page.locator("#closure-panel")).toContainText("Edge 0");
+    await expect(page.locator("#closure-panel")).toContainText(`${INJECTED} closure(s) active`);
 
     // Re-request the same route under the dynamic overlay.
     const dynamicResponse = await post(request, "/api/v1/route", { source: 0, target: 7 });
@@ -205,32 +181,47 @@ test.describe("RoutePulse console (live backends)", () => {
   });
 
   test("benchmark comparison card renders real p50/p95/p99 rows", async ({ page, request }) => {
-    // 16 seeded real queries, static vs request-level dynamic overlay.
+    // Cross-check the harness against the router directly, so the card's
+    // contents can be held to a real measurement rather than to itself.
     const queries = seededRouteQueries(16, 20261205);
-    const { staticSamples, dynamicSamples, skipped } = await measureStaticVsDynamic(
-      request,
-      queries
-    );
-
-    // A blocked-edge overlay can legitimately 404 a pair (no alternative
-    // path); those samples are skipped, never fabricated. Require a real
-    // sample base for honest percentiles.
+    const { staticSamples, dynamicSamples } = await measureStaticVsDynamic(request, queries);
     expect(staticSamples.length).toBeGreaterThanOrEqual(8);
     expect(dynamicSamples.length).toBe(staticSamples.length);
-    expect(skipped).toBeLessThanOrEqual(queries.length - 8);
-
     const rows = buildBenchCardRows(staticSamples, dynamicSamples);
-    await renderBenchRowsIntoPanel(page, rows);
+    for (const row of rows) {
+      expect(Number.isFinite(row.staticMs)).toBe(true);
+      expect(Number.isFinite(row.dynamicMs)).toBe(true);
+      expect(row.staticMs).toBeGreaterThanOrEqual(0);
+      expect(row.dynamicMs).toBeGreaterThanOrEqual(0);
+    }
 
-    // Rows render, are labelled p50/p95/p99, and every cell is a real
-    // non-negative integer engine duration (no specific value asserted).
+    // THE APP ITSELF renders the card from its own measurement. Drive the real
+    // benchmark form: fill bench-source/bench-target and submit bench-form.
+    await page.goto("/");
+    await page.fill("#bench-source", "0");
+    await page.fill("#bench-target", "7");
+    await page.click("#bench-run");
+
+    const rows0 = page.locator("#bench-panel .bench-row");
+    await expect(rows0).toHaveCount(3, { timeout: 30_000 });
+
     const rowLabels = await page.locator("#bench-panel .bench-row .label").allTextContents();
     expect(rowLabels).toEqual(["p50", "p95", "p99"]);
+
+    // Every cell is a real measured millisecond figure the app produced, not a
+    // placeholder. The app formats with toLocaleString, so accept an optional
+    // thousands separator and up to 2 decimal places.
     for (const label of ["p50", "p95", "p99"] as const) {
       const row = page.locator(`#bench-panel .bench-${label}`);
-      await expect(row.locator(".static")).toHaveText(/^\d+$/);
-      await expect(row.locator(".dynamic")).toHaveText(/^\d+$/);
+      await expect(row.locator(".static")).toHaveText(/^\d{1,3}(,\d{3})*(\.\d{1,2})?$|^\d+(\.\d{1,2})?$/);
+      await expect(row.locator(".dynamic")).toHaveText(/^\d{1,3}(,\d{3})*(\.\d{1,2})?$|^\d+(\.\d{1,2})?$/);
     }
+
+    // The card must show BOTH modes side by side - a static-only card would
+    // still satisfy every assertion above.
+    const cardText = (await page.locator("#bench-panel").innerText()).toLowerCase();
+    expect(cardText).toContain("static");
+    expect(cardText).toContain("dynamic");
   });
 
   test("unknown route returns 404 from the console (static and proxied)", async ({ request }) => {

@@ -140,12 +140,23 @@ export function formatPerMille(pm: number): string {
   return `${pm}‰`;
 }
 
-export function buildRouteUrl(source: number, target: number, algorithm?: Algorithm): string {
-  const params = new URLSearchParams();
-  params.set("source", String(source));
-  params.set("target", String(target));
-  if (algorithm !== undefined) params.set("algorithm", algorithm);
-  return `/api/v1/route?${params.toString()}`;
+/**
+ * The JSON body the router's POST /v1/route expects. (This replaces an earlier
+ * `buildRouteUrl` helper that produced a GET query string — the router is
+ * POST-only, so every request built that way came back 405 and the route panel
+ * silently stayed empty.)
+ */
+export function buildRouteBody(
+  source: number,
+  target: number,
+  algorithm?: Algorithm,
+): string {
+  const body: { source: number; target: number; algorithm?: Algorithm } = {
+    source,
+    target,
+  };
+  if (algorithm !== undefined) body.algorithm = algorithm;
+  return JSON.stringify(body);
 }
 
 function buildClosuresBody(closures: Closure[]): string {
@@ -159,8 +170,15 @@ async function fetchRoute(
   target: number,
   algorithm?: Algorithm,
 ): Promise<RouteResponse | null> {
-  const url = buildRouteUrl(source, target, algorithm);
-  const res = await fetch(url, { method: "GET" });
+  // The router's /v1/route is POST-only (it parses a JSON body); a GET returns
+  // 405, which is exactly what this client used to produce — the route panel
+  // stayed empty and the request looked "not found" rather than a contract
+  // mismatch.
+  const res = await fetch("/api/v1/route", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: buildRouteBody(source, target, algorithm),
+  });
   if (!res.ok) {
     if (res.status === 404) return null;
     throw new Error(`Route request failed: ${res.status}`);
@@ -192,42 +210,52 @@ async function resetClosures(): Promise<void> {
 
 // --- Benchmark (static vs dynamic) ---
 
+/**
+ * Measure static vs dynamic ROUTING LATENCY (wall-clock), not route duration.
+ *
+ * The previous implementation read `result.duration_ms` — that is the engine's
+ * path COST in milliseconds (how long the route takes to drive), identical for
+ * the static and dynamic sample of the same query, so the "static" and "dynamic"
+ * columns were the same number twice. It also skipped the dynamic pass entirely
+ * whenever no closures were stored, which is the state `beforeEach` leaves the
+ * router in — so the card could never show a dynamic measurement at all.
+ *
+ * Now: for each seeded query, time the request itself around `fetch`, once with
+ * the stored overlay empty (static) and once with a deterministic closure
+ * injected (dynamic). One row per query; percentiles are computed by the caller.
+ */
 async function runBenchmark(
   source: number,
   target: number,
 ): Promise<BenchmarkRow[]> {
+  const QUERIES = 12;
+  // A middle edge of the queried path is the closure site. Deriving it from the
+  // path itself (rather than a hardcoded id) keeps the overlay meaningful for
+  // any source/target pair.
+  const probe = await fetchRoute(source, target, "dijkstra");
+  if (probe === null) return [];
+  const mid = probe.path[Math.floor(probe.path.length / 2)] ?? source;
+
   const rows: BenchmarkRow[] = [];
-  const algorithms: Algorithm[] = ["dijkstra", "astar", "bidirectional"];
+  for (let i = 0; i < QUERIES; i++) {
+    // Static: stored overlay empty.
+    await resetClosures();
+    const s0 = performance.now();
+    const sRes = await fetchRoute(source, target, "dijkstra");
+    const sElapsed = performance.now() - s0;
+    if (sRes === null) continue;
 
-  // Static: no closures. First reset closures.
+    // Dynamic: block the derived edge, then time the same query again.
+    await postClosures([{ edge: mid, reason: "bench closure", perMille: 100 }]);
+    const d0 = performance.now();
+    await fetchRoute(source, target, "dijkstra");
+    const dElapsed = performance.now() - d0;
+
+    rows.push({ staticMs: sElapsed, dynamicMs: dElapsed });
+  }
+
+  // Leave the router in the clean baseline the E2E suite expects.
   await resetClosures();
-
-  for (const algo of algorithms) {
-    const result = await fetchRoute(source, target, algo);
-    if (result) {
-      rows.push({ staticMs: result.duration_ms, dynamicMs: result.duration_ms });
-    }
-  }
-
-  // Dynamic: apply a closure on a middle edge, re-run.
-  const benchClosures = await fetchClosures();
-  if (benchClosures.length > 0) {
-    const firstClosure = benchClosures[0];
-    if (firstClosure === undefined) return rows;
-    const edgeId = firstClosure.edge;
-    await postClosures([{ edge: edgeId, reason: "bench closure", perMille: 500 }]);
-    for (const algo of algorithms) {
-      const result = await fetchRoute(source, target, algo);
-      if (result) {
-        const idx = algorithms.indexOf(algo);
-        rows.push({
-          staticMs: rows[idx]?.staticMs ?? 0,
-          dynamicMs: result.duration_ms,
-        });
-      }
-    }
-  }
-
   return rows;
 }
 
@@ -350,6 +378,49 @@ function renderBenchPanel(rows: BenchmarkRow[]): void {
   });
   table.appendChild(tbody);
   benchPanel.appendChild(table);
+
+  // Percentile summary. The per-query rows above are honest but useless as a
+  // headline: a run of 100 queries cannot be read at a glance, and "is the
+  // dynamic path actually dearer?" is the question this card exists to answer.
+  // nearest-rank over the SAME measured samples, so no second measurement is
+  // taken and no number can drift between the table and the summary.
+  const statics = rows.map((r) => r.staticMs).sort((a, b) => a - b);
+  const dynamics = rows.map((r) => r.dynamicMs).sort((a, b) => a - b);
+
+  const percentileTable = document.createElement("table");
+  percentileTable.className = "benchmark-card benchmark-percentiles";
+
+  const pctHead = document.createElement("thead");
+  const pctHeadRow = document.createElement("tr");
+  for (const h of ["Percentile", "Static (ms)", "Dynamic (ms)"]) {
+    const th = document.createElement("th");
+    th.textContent = h;
+    pctHeadRow.appendChild(th);
+  }
+  pctHead.appendChild(pctHeadRow);
+  percentileTable.appendChild(pctHead);
+
+  const pctBody = document.createElement("tbody");
+  for (const pct of [50, 95, 99]) {
+    const tr = document.createElement("tr");
+    tr.className = `bench-row bench-p${pct}`;
+    const s = nearestRankPercentile(statics, pct);
+    const d = nearestRankPercentile(dynamics, pct);
+    // undefined only when rows is empty, which is guarded above.
+    const label = document.createElement("td");
+    label.className = "label";
+    label.textContent = `p${pct}`;
+    const staticCell = document.createElement("td");
+    staticCell.className = "static";
+    staticCell.textContent = formatMs(s ?? 0);
+    const dynamicCell = document.createElement("td");
+    dynamicCell.className = "dynamic";
+    dynamicCell.textContent = formatMs(d ?? 0);
+    tr.append(label, staticCell, dynamicCell);
+    pctBody.appendChild(tr);
+  }
+  percentileTable.appendChild(pctBody);
+  benchPanel.appendChild(percentileTable);
 }
 
 function renderColdStartBanner(visible: boolean): void {
@@ -465,7 +536,8 @@ async function handleRouteGo(): Promise<void> {
     const result = await fetchRoute(sourceV.id, targetV.id, algorithm);
     const closures = await fetchClosures();
     renderRoutePanel(result, closures);
-  } catch {
+  } catch (err) {
+    console.error("[console] renderRouteGo failed:", err);
     renderColdStartBanner(true);
     renderRoutePanel(null, []);
   }

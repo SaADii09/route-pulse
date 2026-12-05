@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun run src/main.ts",
-    "build": "bun build src/main.ts --target=bun --outdir=dist",
+    "build": "bun build src/main.ts --target=bun --outdir=dist/server && bun build public/console.ts --target=browser --outdir=dist/client --minify",
     "typecheck": "bunx tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

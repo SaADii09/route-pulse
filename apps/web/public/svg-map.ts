@@ -55,18 +55,11 @@ export function renderSVGMap(
       const pathData = routeCoords
         .map(([x, y]) => `${x},${y}`)
         .join(" ");
-      const routePath = document.createElementNS(
-        "http://www.w3.org/2000/svg",
-        "path"
-      );
-      routePath.setAttribute(
-        "d",
-        `M${pathData} Z`
-      );// fill for visibility
-      routePath.setAttribute("fill", "#0066ff");
-      routePath.setAttribute("stroke", "none");
-      // Actually let's do it properly with stroke
-      container.removeChild(routePath); // removed above
+      // One stroked polyline. A first attempt at a filled path used to be built
+      // here and then dropped with container.removeChild(...) — but it was never
+      // appended to any parent, so that removeChild threw
+      // "NotFoundError: The node to be removed is not a child of this node.",
+      // which killed the whole route render.
       const properPath = document.createElementNS(
         "http://www.w3.org/2000/svg",
         "path"

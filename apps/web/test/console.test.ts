@@ -7,7 +7,7 @@ import {
   formatMs,
   formatMm,
   formatPerMille,
-  buildRouteUrl,
+  buildRouteBody,
 } from "../public/console";
 
 describe("RoutePulse Web Console", () => {
@@ -162,22 +162,23 @@ describe("Console browser-free logic", () => {
     });
   });
 
-  describe("buildRouteUrl", () => {
-    it("builds /api/v1/route with source and target query params", () => {
-      const url = buildRouteUrl(0, 100);
-      expect(url).toBe("/api/v1/route?source=0&target=100");
+  describe("buildRouteBody", () => {
+    it("builds the POST body for source and target", () => {
+      const body = buildRouteBody(0, 100);
+      const parsed = JSON.parse(body) as { source: number; target: number };
+      expect(parsed).toEqual({ source: 0, target: 100 });
     });
 
     it("includes algorithm when provided", () => {
-      const url = buildRouteUrl(0, 100, "astar");
-      expect(url).toContain("algorithm=astar");
-      expect(url).toContain("source=0");
-      expect(url).toContain("target=100");
+      const body = buildRouteBody(0, 100, "astar");
+      const parsed = JSON.parse(body) as { algorithm?: string };
+      expect(parsed.algorithm).toBe("astar");
     });
 
     it("omits algorithm when undefined", () => {
-      const url = buildRouteUrl(5, 10);
-      expect(url).not.toContain("algorithm");
+      const body = buildRouteBody(5, 10);
+      const parsed = JSON.parse(body) as { algorithm?: string };
+      expect("algorithm" in parsed).toBe(false);
     });
   });
 });
