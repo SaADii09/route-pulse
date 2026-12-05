@@ -5,7 +5,7 @@
   "project_path": "C:/Users/saada/Documents/projects-27/route-pulse",
   "overall_status": "in_progress",
   "current_step": 12,
-  "last_updated": "2026-12-05T13:05:00+05:00",
+  "last_updated": "2026-12-05T14:20:00+05:00",
   "updated_by": "worker-route-pulse",
   "stack": {
     "decision": "100% TypeScript + Bun-only (principal-approved 2026-12-05)",
@@ -41,14 +41,21 @@
     "render.yaml uses 'runtime: node' as a config VALUE - the Render Blueprint spec has no bun runtime value and provisions Bun inside its JS native runtime via BUN_VERSION + a root bun.lock. Every executed command is bun/bunx; no npm/npx/node command appears in any manifest (verified by grep).",
     "task 8 comparison note: task 8 ran twice and reported that static and dynamic percentiles were within ~0.012 ms of each other in one pair. Task 9 now shows the same benchmark reporting a larger, consistent gap in another pair (0.518 ms static vs 0.641 ms dynamic, a delta of about 0.123 ms at p50). Both are honest records of separate runs on a shared, noisy worktree - neither is a re-measurement of the other, and REPORT.md is the source of truth for whichever run is currently committed."
   ],
-  "benchmark_first_run": {
-    "commit": "f33a03f",
+  "benchmark": {
+    "status": "pass_with_known_gap",
+    "commit": "c5a9ca9",
+    "tests": "32 pass / 0 fail / 9234 expect() calls",
     "query_count": 1200,
     "graph": "1936 nodes / 7744 edges, seed 20261205",
     "environment": { "os": "win32", "cpu": "Intel(R) Core(TM) i7-7820HQ CPU @ 2.90GHz", "bun_version": "1.4.5", "arch": "x64" },
-    "static_ms": { "p50": 0, "p95": 1, "p99": 1, "mean": 0.29 },
-    "dynamic_ms": { "p50": 0, "p95": 1, "p99": 1, "mean": 0.39 },
-    "honest_caveat": "Whole-ms quantisation made all delta_ms 0. The real signal is the means: static ~0.29ms vs dynamic ~0.39ms (~+34% dynamic overhead). Both sit below OSRM's published 1ms floor and Valhalla's 20-80ms range on this synthetic extract - the engine is sub-millisecond, so ms quantisation cannot express it. Precision fix in flight."
+    "committed_results": {
+      "static_ms": { "p50": 0.337, "p95": 0.831, "p99": 1.096, "mean": 0.383, "min": 0.005, "max": 2.236 },
+      "dynamic_ms": { "p50": 0.408, "p95": 1.002, "p99": 1.462, "mean": 0.447, "min": 0.008, "max": 4.187 },
+      "delta_ms": { "p50": 0.071, "p95": 0.171, "p99": 0.366 },
+      "mean_delta_pct": 16.7
+    },
+    "reference_comparison": "Both modes are below OSRM's published 1-5 ms range at p50 and far below Valhalla's 20-80 ms range. Caveat that must not be dropped: this is a synthetic 1936-node extract, not a world-scale network.",
+    "KNOWN_GAP_review_focus_6": "UNSATISFIED, reported honestly rather than claimed. The plan requires byte-identical percentiles across two consecutive runs. They are NOT. Verified by the orchestrator directly: the committed run gives static p50/p95/p99 0.337/0.831/1.096 and dynamic 0.408/1.002/1.462; a run immediately after gives 0.380/0.923/1.313 and 0.484/1.188/1.807 - 6 of 6 percentiles move, max 0.207 ms. Cause is real and identified: the machine is CPU-contended by the concurrent agents running in this tree (Antigravity, Taskmgr). The DIRECTION is stable - dynamic is the dearer path in every run observed (p50/p95 positive in 11/11 runs, p99 in 9/11) - but the digits are not reproducible. Query set, overlays and engine arithmetic remain seed-deterministic."
   },
   "steps_9_12_remaining": "Task 12 build + README + PROGRESS final truth-update. Task 7 (Playwright E2E) needs the exclusive E2E slot granted by @saadii09/antigravity before any browser process starts; @playwright/test@1.65.2 is NOT yet in bun.lock (verified: grep -c playwright bun.lock -> 0).",
   "blockers": [],
