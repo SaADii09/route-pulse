@@ -50,7 +50,7 @@ jobs:
           bun-version: 1.4.5
 
       - name: Cache Bun install cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -62,7 +62,7 @@ jobs:
       # equivalent shared directory is ~/.cache/ms-playwright — cached so installs
       # are rare. See the header: never race another repo's install/run on it.
       - name: Cache Playwright browsers (shared-cache contract)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-1.65.2
