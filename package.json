@@ -10,7 +10,7 @@
     "test": "bun test packages services apps benchmarks scripts",
     "build": "echo \"build: no emit targets yet - Task 12 defines the build pipeline (bun run --filter '*' build)\"",
     "bench": "bun run --cwd benchmarks bench",
-    "verify": "echo \"verify: verification gate runner lands in Task 9 (scripts/verify.ts: typecheck -> lint -> test -> build -> bench)\""
+    "verify": "bun run scripts/verify.ts"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
