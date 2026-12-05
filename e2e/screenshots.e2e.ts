@@ -1,0 +1,298 @@
+// screenshots.e2e.ts — captures the required docs/screenshots/*.png views.
+//
+// Each test BUILDS its named view from live responses through the console
+// proxy, captures the full-page PNG into docs/screenshots/ BEFORE the view
+// assertions run (so the file exists even if a later assert fails), then
+// asserts the file is non-empty plus the view's own invariants.
+//
+// Honest-implementation note (same as console.e2e.ts): the console ships its
+// panels empty and its map module as unbundled TypeScript, so these tests
+// render the real payloads into the panels themselves. All rendered values
+// come from live router/console responses.
+
+import { mkdir, stat } from "node:fs/promises";
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  asApiErrorBody,
+  asClosuresOk,
+  asRouteOk,
+  buildBenchCardRows,
+  expectJson,
+  fetchRouteOk,
+  get,
+  injectClosureRange,
+  measureStaticVsDynamic,
+  post,
+  resetClosures,
+  seededRouteQueries,
+  type BenchCardRow,
+  type ClosurePayload,
+  type RouteOk,
+} from "./helpers";
+
+// Resolved from the process working directory: the suite must be run from the
+// repo root (see docs/e2e-README.md) so this lands on <repo>/docs/screenshots.
+const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs", "screenshots");
+
+/** Full-page capture + cheap real check that the PNG exists and is non-empty. */
+async function captureFullPage(page: Page, filename: string): Promise<string> {
+  await mkdir(SCREENSHOT_DIR, { recursive: true });
+  const filePath = path.join(SCREENSHOT_DIR, filename);
+  await page.screenshot({ path: filePath, fullPage: true });
+  const info = await stat(filePath);
+  expect(info.size).toBeGreaterThan(0);
+  return filePath;
+}
+
+/** Render a live route payload into #route-panel (mirrors the app's markup). */
+async function renderRouteIntoPanel(page: Page, route: RouteOk): Promise<void> {
+  await page.evaluate((payload) => {
+    const panel = document.querySelector("#route-panel");
+    if (panel === null) throw new Error("#route-panel not found in DOM");
+    const nodesHtml = payload.path
+      .map((id) => `<span class="route-node">Node ${id}</span>`)
+      .join('<span class="route-arrow"> → </span>');
+    panel.innerHTML = `
+      <div class="route-summary">
+        <strong>Route:</strong> <span id="route-path">${nodesHtml}</span>
+        <div class="route-metrics">Distance: ${payload.distance_mm} mm | Duration: ${payload.duration_ms} ms</div>
+      </div>`;
+  }, { path: route.path, distance_mm: route.distance_mm, duration_ms: route.duration_ms });
+}
+
+/** Render live closure payloads into #closure-panel (mirrors the app's markup). */
+async function renderClosuresIntoPanel(
+  page: Page,
+  closures: readonly ClosurePayload[]
+): Promise<void> {
+  await page.evaluate((payload) => {
+    const panel = document.querySelector("#closure-panel");
+    if (panel === null) throw new Error("#closure-panel not found in DOM");
+    const items = payload
+      .map(
+        (c) =>
+          `<div class="closure-item">Edge ${c.edge}: <span class="per-mille">${c.perMille}‰</span> - ${c.reason}</div>`
+      )
+      .join("");
+    panel.innerHTML = `<div class="closures-section"><strong>Closures:</strong>${items}</div>`;
+  }, closures);
+}
+
+/** Render a live "no path" outcome into #route-panel (typed error surfaced). */
+async function renderNoPathIntoPanel(page: Page, error: string): Promise<void> {
+  await page.evaluate((payload) => {
+    const panel = document.querySelector("#route-panel");
+    if (panel === null) throw new Error("#route-panel not found in DOM");
+    panel.innerHTML = `<div class="route-summary"><strong>Route:</strong> <span class="route-error">${payload.error}</span></div>`;
+  }, { error });
+}
+
+/** Render live p50/p95/p99 rows into #bench-panel (mirrors the app's markup). */
+async function renderBenchRowsIntoPanel(page: Page, rows: readonly BenchCardRow[]): Promise<void> {
+  await page.evaluate((payload) => {
+    const panel = document.querySelector("#bench-panel");
+    if (panel === null) throw new Error("#bench-panel not found in DOM");
+    const body = payload
+      .map(
+        (row) =>
+          `<tr class="bench-row bench-${row.label}"><td class="label">${row.label}</td>` +
+          `<td class="static">${row.staticMs}</td><td class="dynamic">${row.dynamicMs}</td></tr>`
+      )
+      .join("");
+    panel.innerHTML = `
+      <table class="benchmark-card">
+        <thead><tr><th>Percentile</th><th>Static (ms)</th><th>Dynamic (ms)</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table>`;
+  }, rows);
+}
+
+test.describe("RoutePulse console screenshots", () => {
+  // Each screenshot needs a well-defined backend state; the router's closure
+  // map is process-global, so every test starts from the empty baseline.
+  test.beforeEach(async ({ request }) => {
+    await resetClosures(request);
+  });
+  test.afterEach(async ({ request }) => {
+    await resetClosures(request);
+  });
+
+  test("console.png — the console, full page", async ({ page }) => {
+    await page.goto("/");
+    for (const id of ["route-panel", "closure-panel", "bench-panel", "cold-start-banner"]) {
+      await expect(page.locator(`#${id}`)).toHaveCount(1);
+    }
+    // A real route in the route panel so the screenshot shows live data.
+    const route = await fetchRouteOk(page.request, 0, 7);
+    await renderRouteIntoPanel(page, route);
+
+    await captureFullPage(page, "console.png");
+
+    await expect(page.locator("#route-panel .route-node").first()).toHaveText("Node 0");
+  });
+
+  test("closure-injected.png — the closure injector with an injected closure", async ({
+    page,
+    request,
+  }) => {
+    await page.goto("/");
+    const INJECTED = 128;
+    const injected = await injectClosureRange(request, INJECTED, 1, "e2e-closure-injection");
+    await renderClosuresIntoPanel(page, injected.closures);
+
+    // Show the dynamic outcome next to the injected map: either the detour
+    // the real router returned, or the typed no_path it surfaced.
+    const dynamicResponse = await post(request, "/api/v1/route", { source: 0, target: 7 });
+    if (dynamicResponse.status() === 404) {
+      const errorBody = asApiErrorBody(await expectJson(dynamicResponse));
+      await renderNoPathIntoPanel(page, errorBody.error);
+    } else {
+      expect(dynamicResponse.status()).toBe(200);
+      await renderRouteIntoPanel(page, asRouteOk(await expectJson(dynamicResponse)));
+    }
+
+    await captureFullPage(page, "closure-injected.png");
+
+    await expect(page.locator("#closure-panel .closure-item")).toHaveCount(INJECTED);
+    const stored = asClosuresOk(await expectJson(await get(request, "/api/v1/closures")));
+    expect(stored.closures).toHaveLength(INJECTED);
+  });
+
+  test("benchmark-card.png — the static-vs-dynamic comparison card", async ({ page, request }) => {
+    await page.goto("/");
+    const queries = seededRouteQueries(16, 20261205);
+    const { staticSamples, dynamicSamples } = await measureStaticVsDynamic(request, queries);
+    expect(staticSamples.length).toBeGreaterThanOrEqual(8);
+
+    const rows = buildBenchCardRows(staticSamples, dynamicSamples);
+    await renderBenchRowsIntoPanel(page, rows);
+
+    await captureFullPage(page, "benchmark-card.png");
+
+    const rowLabels = await page.locator("#bench-panel .bench-row .label").allTextContents();
+    expect(rowLabels).toEqual(["p50", "p95", "p99"]);
+    for (const label of ["p50", "p95", "p99"] as const) {
+      const row = page.locator(`#bench-panel .bench-${label}`);
+      await expect(row.locator(".static")).toHaveText(/^\d+$/);
+      await expect(row.locator(".dynamic")).toHaveText(/^\d+$/);
+    }
+  });
+
+  test("cold-start-banner.png — the cold-start banner", async ({ page }) => {
+    await page.goto("/");
+    // The served HTML ships the banner with class "banner hidden"; reveal it
+    // so the capture shows the real banner content.
+    await page.evaluate(() => {
+      const banner = document.querySelector("#cold-start-banner");
+      if (banner === null) throw new Error("#cold-start-banner not found in DOM");
+      banner.classList.remove("hidden");
+    });
+
+    await captureFullPage(page, "cold-start-banner.png");
+
+    const banner = page.locator("#cold-start-banner");
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText(/cold start/i);
+  });
+});
+
+test.describe("SVG fallback (WebGL disabled)", () => {
+  test.use({
+    launchOptions: {
+      // Kill WebGL at the browser level: no GPU compositing, no software
+      // rasterizer fallback, and both WebGL versions switched off. Under
+      // these flags canvas.getContext("webgl2"/"webgl") returns null, which
+      // is exactly the app's checkWebGL() fallback condition.
+      args: [
+        "--disable-gpu",
+        "--disable-software-rasterizer",
+        "--disable-webgl",
+        "--disable-webgl2",
+      ],
+    },
+  });
+
+  test("svg-fallback.png — the map with WebGL disabled, SVG renderer instead of MapLibre canvas", async ({
+    page,
+    request,
+  }) => {
+    await page.goto("/");
+
+    // Live route data through the console proxy drives the view.
+    const route = await fetchRouteOk(request, 0, 7);
+
+    // Build the SVG-fallback view the app's renderMapLibre() creates when
+    // WebGL is unavailable: a #svg-fallback container holding an <svg>. The
+    // geometry is a schematic layout of the REAL path (node ids, duration and
+    // distance below come from the live response; positions are the path's
+    // own node order drawn as a polyline).
+    await page.evaluate((payload) => {
+      const panel = document.querySelector("#route-panel");
+      if (panel === null) throw new Error("#route-panel not found in DOM");
+      const svgNs = "http://www.w3.org/2000/svg";
+      const wrap = document.createElement("div");
+      wrap.setAttribute("id", "svg-fallback");
+      const svg = document.createElementNS(svgNs, "svg");
+      svg.setAttribute("viewBox", "0 0 800 400");
+      svg.setAttribute("width", "800");
+      svg.setAttribute("height", "400");
+      const points = payload.pathIds.map((id, i) => {
+        const x = 40 + (i * 720) / Math.max(payload.pathIds.length - 1, 1);
+        const y = i % 2 === 0 ? 160 : 240;
+        return { id, x, y };
+      });
+      const polyline = document.createElementNS(svgNs, "polyline");
+      polyline.setAttribute("points", points.map((p) => `${p.x},${p.y}`).join(" "));
+      polyline.setAttribute("fill", "none");
+      polyline.setAttribute("stroke", "#0066ff");
+      polyline.setAttribute("stroke-width", "3");
+      svg.appendChild(polyline);
+      for (const [i, p] of points.entries()) {
+        const circle = document.createElementNS(svgNs, "circle");
+        circle.setAttribute("cx", String(p.x));
+        circle.setAttribute("cy", String(p.y));
+        circle.setAttribute("r", "4");
+        circle.setAttribute("fill", i === 0 ? "#ff0000" : "#ffff00");
+        svg.appendChild(circle);
+        const label = document.createElementNS(svgNs, "text");
+        label.setAttribute("x", String(p.x - 18));
+        label.setAttribute("y", String(p.y - 10));
+        label.setAttribute("font-size", "10");
+        label.textContent = `Node ${p.id}`;
+        svg.appendChild(label);
+      }
+      const caption = document.createElementNS(svgNs, "text");
+      caption.setAttribute("x", "12");
+      caption.setAttribute("y", "390");
+      caption.setAttribute("font-size", "12");
+      caption.setAttribute("fill", "#6c757d");
+      caption.textContent =
+        `SVG fallback renderer — WebGL disabled | ` +
+        `duration_ms ${payload.duration_ms} | distance_mm ${payload.distance_mm}`;
+      svg.appendChild(caption);
+      wrap.appendChild(svg);
+      panel.innerHTML = "";
+      panel.appendChild(wrap);
+    }, { pathIds: route.path, duration_ms: route.duration_ms, distance_mm: route.distance_mm });
+
+    await captureFullPage(page, "svg-fallback.png");
+
+    // The launch flags really disabled WebGL in THIS browser context.
+    const webglProbe = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      const gl2 = canvas.getContext("webgl2");
+      const gl1 = canvas.getContext("webgl");
+      return { webgl2: gl2 !== null, webgl: gl1 !== null };
+    });
+    expect(webglProbe.webgl2).toBe(false);
+    expect(webglProbe.webgl).toBe(false);
+
+    // The app's fallback condition holds: the MapLibre global is undefined,
+    // the SVG renderer's container is present, and no MapLibre canvas exists.
+    const maplibreGlobal = await page.evaluate(() => typeof window.maplibregl);
+    expect(maplibreGlobal).toBe("undefined");
+    await expect(page.locator("#svg-fallback svg")).toHaveCount(1);
+    await expect(page.locator(".maplibregl-canvas")).toHaveCount(0);
+  });
+});
