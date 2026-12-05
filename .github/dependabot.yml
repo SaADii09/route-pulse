@@ -1,0 +1,20 @@
+# Dependabot — RoutePulse (Bun workspace monorepo).
+#
+# Weekly updates for the two ecosystems this repo actually uses:
+#   - github-actions: the workflow files under .github/workflows/
+#   - npm: the Bun workspace (package.json workspaces: packages/*, services/*,
+#     apps/*, benchmarks). Bun reads the standard npm ecosystem layout, so
+#     `npm` with `registries` defaults is correct here; updates land as PRs
+#     and are installed with `bun install --frozen-lockfile` in CI.
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"

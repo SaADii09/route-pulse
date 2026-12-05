@@ -1,0 +1,62 @@
+# RoutePulse CI — the `verify` gate as a workflow.
+#
+# Runs the repo's real gate commands, in order, on every push and PR to main.
+# The Bun version below is sourced from the repo, not guessed:
+#   - `@types/bun: "1.4.5"` in the root `package.json` (committed pin),
+#   - `environment.bun_version: "1.4.5"` in the committed `benchmarks/results.json`,
+#   - live `bun --version` on the dev machine (2026-12-05) → 1.4.5.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# One run per workflow + ref. Superseded PR runs are cancelled to save runners;
+# push runs on main are never cancelled so every main commit records a result.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: typecheck → lint → test → bench → build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      # `bun run test` resolves the root package.json script
+      # `bun test packages services apps benchmarks scripts`; the step below
+      # pins that exact command, which structurally excludes e2e/*.spec.ts
+      # (Playwright runs only in e2e.yml).
+      - name: Typecheck (all workspace packages)
+        run: bun run typecheck
+
+      - name: Lint (root tsc program)
+        run: bun run lint
+
+      - name: Unit + integration tests (exact root test script)
+        run: bun test packages services apps benchmarks scripts
+
+      - name: Benchmark (1,200-query static vs dynamic, writes results.json/REPORT.md)
+        run: bun run bench
+
+      - name: Build
+        run: bun run build

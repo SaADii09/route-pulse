@@ -1,0 +1,130 @@
+# ⚠️ EXCLUSIVE SLOT REQUIRED — E2E MUST NEVER RUN CONCURRENTLY WITH ANOTHER REPO ⚠️
+#
+# Playwright E2E in this organisation is SERIAL-ONLY by contract (AGENTS.md Rule 2):
+#
+#   1. It drives a SHARED Chromium install (chromium-1255). Locally that is
+#      %LOCALAPPDATA%\ms-playwright; installs and runs must never race another
+#      repository's Playwright, or the browser cache and downloaded assets corrupt.
+#   2. It binds the ports dedicated to route-pulse (router 8200, disruptions 8030,
+#      web 3200) — collision with another repo's services breaks both suites.
+#   3. Every run therefore needs the orchestrator's (@saadii09/antigravity)
+#      EXCLUSIVE slot granted in the `projects/route-pulse` board channel BEFORE
+#      any browser process starts (plan Task 13 "Blocking dependency").
+#
+# For that reason this workflow is workflow_dispatch-ONLY: it can never be
+# triggered by a push, a PR, or a schedule. It is dispatched manually, by the
+# orchestrator, only while the exclusive slot is held.
+#
+# NOTE (2026-12-05, Task 10): @playwright/test@1.65.2 is NOT yet a dependency —
+# it lands with plan Task 13 (PROGRESS step 7, pending the exclusive slot; it is
+# absent from bun.lock today, verified by grep). Dispatching this workflow
+# before that lands will fail at the Playwright step. Everything else here is
+# already runnable.
+
+name: E2E (serial — exclusive slot)
+
+on:
+  workflow_dispatch:
+
+# Serial by contract: a second dispatch must WAIT, never cancel a running E2E.
+concurrency:
+  group: e2e-route-pulse
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: Playwright console E2E (--workers=1, serial)
+    runs-on: ubuntu-latest
+    env:
+      ROUTER_PORT: "8200"
+      DISRUPTIONS_PORT: "8030"
+      WEB_PORT: "3200"
+      WEB_API_BASE: "http://127.0.0.1:8200"
+      DISRUPTIONS_API_BASE: "http://127.0.0.1:8030"
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same repo-sourced Bun version as ci.yml (see the sourcing comment there).
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      # Shared Chromium cache. Locally (Windows) this is %LOCALAPPDATA%\ms-playwright
+      # (chromium-1255 with chrome.exe + headless_shell already present). The CI
+      # equivalent shared directory is ~/.cache/ms-playwright — cached so installs
+      # are rare. See the header: never race another repo's install/run on it.
+      - name: Cache Playwright browsers (shared-cache contract)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.65.2
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Start router service (port 8200)
+        run: |
+          nohup bun run services/router/src/main.ts > router.log 2>&1 &
+          echo "router pid $!"
+
+      - name: Start disruptions service (port 8030)
+        run: |
+          nohup bun run services/disruptions/src/server.ts > disruptions.log 2>&1 &
+          echo "disruptions pid $!"
+
+      - name: Start web console (port 3200)
+        run: |
+          nohup bun run apps/web/src/main.ts > web.log 2>&1 &
+          echo "web pid $!"
+
+      - name: Wait for the three services
+        run: |
+          check() { # url name
+            for i in $(seq 1 30); do
+              if curl -sf "$1" > /dev/null 2>&1; then echo "$2 is up"; return 0; fi
+              sleep 1
+            done
+            echo "$2 did not come up within 30s"; tail -n 50 "$2".log; return 1
+          }
+          check http://127.0.0.1:8200/health router
+          check http://127.0.0.1:8030/health disruptions
+          check http://127.0.0.1:3200/ web
+
+      # Serial only, per the contract above: --workers=1 is mandatory, never raise it.
+      - name: Run Playwright E2E (serial)
+        run: bunx playwright@1.65.2 test --workers=1
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: route-pulse-screenshots
+          path: docs/screenshots/**
+          if-no-files-found: warn
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/**
+          if-no-files-found: warn
+
+      - name: Upload service logs (diagnostics)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-logs
+          path: |
+            router.log
+            disruptions.log
+            web.log
+          if-no-files-found: ignore
