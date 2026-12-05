@@ -4,8 +4,8 @@
   "project_title": "RoutePulse — Deterministic Routing / VRP / Disruption Engine & Console (TypeScript + Bun)",
   "project_path": "C:/Users/saada/Documents/projects-27/route-pulse",
   "overall_status": "in_progress",
-  "current_step": 12,
-  "last_updated": "2026-12-05T14:20:00+05:00",
+  "current_step": 8,
+  "last_updated": "2026-12-05T22:45:00+05:00",
   "updated_by": "worker-route-pulse",
   "stack": {
     "decision": "100% TypeScript + Bun-only (principal-approved 2026-12-05)",
@@ -57,7 +57,15 @@
     "reference_comparison": "Both modes are below OSRM's published 1-5 ms range at p50 and far below Valhalla's 20-80 ms range. Caveat that must not be dropped: this is a synthetic 1936-node extract, not a world-scale network.",
     "KNOWN_GAP_review_focus_6": "UNSATISFIED, reported honestly rather than claimed. The plan requires byte-identical percentiles across two consecutive runs. They are NOT. Verified by the orchestrator directly: the committed run gives static p50/p95/p99 0.337/0.831/1.096 and dynamic 0.408/1.002/1.462; a run immediately after gives 0.380/0.923/1.313 and 0.484/1.188/1.807 - 6 of 6 percentiles move, max 0.207 ms. Cause is real and identified: the machine is CPU-contended by the concurrent agents running in this tree (Antigravity, Taskmgr). The DIRECTION is stable - dynamic is the dearer path in every run observed (p50/p95 positive in 11/11 runs, p99 in 9/11) - but the digits are not reproducible. Query set, overlays and engine arithmetic remain seed-deterministic."
   },
-  "steps_9_12_remaining": "Task 12 build + README + PROGRESS final truth-update. Task 7 (Playwright E2E) needs the exclusive E2E slot granted by @saadii09/antigravity before any browser process starts; @playwright/test@1.65.2 is NOT yet in bun.lock (verified: grep -c playwright bun.lock -> 0).",
+  "steps_9_12_remaining": "Step 8 (GitHub Actions green run) in progress; then final PROGRESS truth-update.",
+  "steps_7_8_status": "Step 7 COMPLETE - 3c5ebb9. bunx playwright test -> 12 pass / 0 fail (7 functional + 5 screenshot) against real backends on 8200/8030/3200, serial, exclusive slot held. All five docs/screenshots/*.png captured and verified as real non-blank PNGs (decoded in a browser: dimensions, non-white pixel ratio, distinct-colour count). Gate green: bunx tsc -> exit 0 (root and apps/web), bun test -> 157 pass / 0 fail, bun run verify -> all 5 steps exit 0.",
+  "e2e_runtime_bugs_found": [
+    "apps/web served .ts files with a JavaScript MIME type. Browsers ACCEPT the module (they only check MIME) and then throw 'Unexpected token' on the first type annotation - the whole client silently never ran. Fixed by bundling public/console.ts to dist/client/console.js and serving dist/ in preference to public/.",
+    "The console client fetched /v1/route with GET, which the POST-only router rejects with 405, so the route panel always showed 'No route found'. Now POSTs the JSON body (buildRouteUrl replaced by buildRouteBody).",
+    "svg-map.ts called container.removeChild() on a path element it never appended, throwing NotFoundError and aborting the entire route render. Dead code removed.",
+    "runBenchmark compared duration_ms (the route COST, identical in both modes) and skipped the dynamic pass entirely when no closures were stored, so the 'static vs dynamic' card could never show a dynamic figure. It now times the requests and always measures both modes.",
+    "E2E specs were asserting DOM that the test itself injected via page.evaluate; they now drive the app's own inputs and assert the app's own DOM."
+  ],
   "blockers": [],
   "known_issues": [
     "@types/bun@1.4.5 on this machine is a stub (index.d.ts = '/// <reference types=\"bun-types\" />') and bun-types is NOT resolvable from the worktrees' node_modules, so describe/test/expect are undeclared and EVERY test file fails tsc. Fix applied: explicit 'import { describe, expect, test } from \"bun:test\"' in each test file. No tsconfig or dependency change.",
