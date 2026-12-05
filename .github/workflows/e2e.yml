@@ -42,7 +42,7 @@ jobs:
       WEB_API_BASE: "http://127.0.0.1:8200"
       DISRUPTIONS_API_BASE: "http://127.0.0.1:8030"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Same repo-sourced Bun version as ci.yml (see the sourcing comment there).
       - uses: oven-sh/setup-bun@v2
