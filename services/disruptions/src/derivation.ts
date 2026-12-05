@@ -20,13 +20,15 @@ const GUST_THRESHOLD = 50; // km/h
 
 /**
  * Closure record returned by deriveClosures.
- * Used by overlayFromClosures in @route-pulse/core.
+ *
+ * Re-exported from @route-pulse/core rather than re-declared here. The two
+ * declarations were structurally identical, so nothing changed behaviourally,
+ * but a duplicate shape is a second thing to keep in sync for no benefit:
+ * overlayFromClosures() consumes these and its own Closure is the contract.
  */
-export type Closure = {
-  readonly edge: number;
-  readonly reason: string;
-  readonly perMille: number;
-};
+import type { Closure } from "@route-pulse/core";
+
+export type { Closure };
 
 /**
  * Compute perMille from a precipitation value in mm/h.
