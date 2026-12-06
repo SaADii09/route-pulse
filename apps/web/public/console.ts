@@ -1,9 +1,13 @@
 // RoutePulse console client module — ES module, DOMContentLoaded bootstrap.
 // Wires the four panels (route-panel, closure-panel, bench-panel,
 // cold-start-banner) to the router API via the web console's own /api proxy.
+//
+// The map is rendered by the pure-SVG schematic renderer in ./svg-map. An
+// earlier MapLibre GL path (./map) was imported here but never called, and it
+// injected a CDN <script> — dead code with a runtime network dependency, so it
+// was dropped rather than left for a future reader to trust.
 
 import { renderSVGMap } from "./svg-map";
-import { renderMapLibre, checkWebGL } from "./map";
 
 // API response shapes (must match services/router/src/server.ts).
 interface RouteResponse {
@@ -88,6 +92,28 @@ function $<T extends HTMLElement>(id: string): T | null {
 
 function setText(el: HTMLElement | null, text: string): void {
   if (el) el.textContent = text;
+}
+
+/**
+ * Surface a validation or request failure inline.
+ *
+ * These four paths used to call alert(), which steals focus and traps the
+ * keyboard — an operator triing twenty routes would have to dismiss twenty
+ * modals. An inline, announced region under the offending form keeps the
+ * keyboard where the operator left it and states what to fix.
+ */
+function showFieldError(id: string, message: string): void {
+  const node = el(id);
+  if (!node) return;
+  node.textContent = message;
+  node.setAttribute("data-visible", "true");
+}
+
+function clearFieldError(id: string): void {
+  const node = el(id);
+  if (!node) return;
+  node.textContent = "";
+  node.removeAttribute("data-visible");
 }
 
 function htmlEscape(s: string): string {
@@ -265,26 +291,43 @@ function renderRoutePanel(result: RouteResponse | null, closures: Closure[]): vo
   if (!routePanel) return;
   routePanel.innerHTML = "";
 
-  const h2 = document.createElement("h2");
-  h2.textContent = "Route Visualizer";
-  routePanel.appendChild(h2);
-
   if (!result) {
     const empty = document.createElement("p");
-    empty.textContent = "No route found. Try different node IDs.";
+    empty.className = "panel-empty";
+    empty.textContent = "No route found between those nodes. Try a different pair, or reset the closure overlay.";
     routePanel.appendChild(empty);
     return;
   }
 
+  // KPI rail. Each metric keeps its own label and value contiguous in the
+  // textContent so the strip reads as one figure at a glance, and the rail is
+  // a 4-up grid on desktop that collapses to 2-up at 375 (see app.css).
+  const rail = document.createElement("div");
+  rail.className = "kpi-rail";
+
   const metrics = document.createElement("div");
   metrics.className = "route-metrics";
-  metrics.innerHTML = `
-    <strong>Distance:</strong> ${formatMm(result.distance_mm)} mm |
-    <strong>Duration:</strong> ${formatMs(result.duration_ms)} ms |
-    <strong>Algorithm:</strong> ${htmlEscape(result.algorithm)} |
-    <strong>Nodes:</strong> ${result.path.length}
-  `;
-  routePanel.appendChild(metrics);
+
+  const kpi = (label: string, value: string, modifier = ""): HTMLElement => {
+    const cell = document.createElement("div");
+    cell.className = `kpi${modifier ? ` ${modifier}` : ""}`;
+    const strong = document.createElement("strong");
+    strong.textContent = `${label}:`;
+    const val = document.createElement("span");
+    val.className = "kpi-value";
+    val.textContent = value;
+    cell.append(strong, val);
+    return cell;
+  };
+
+  metrics.append(
+    kpi("Distance", `${formatMm(result.distance_mm)} mm`),
+    kpi("Duration", `${formatMs(result.duration_ms)} ms`),
+    kpi("Algorithm", htmlEscape(result.algorithm)),
+    kpi("Nodes", String(result.path.length)),
+  );
+  rail.appendChild(metrics);
+  routePanel.appendChild(rail);
 
   const pathHtml = document.createElement("div");
   pathHtml.className = "route-summary";
@@ -316,39 +359,55 @@ function renderClosurePanel(closures: Closure[]): void {
   if (!closurePanel) return;
   closurePanel.innerHTML = "";
 
-  const h2 = document.createElement("h2");
-  h2.textContent = "Closure Injector";
-  closurePanel.appendChild(h2);
-
   const intro = document.createElement("p");
+  intro.className = "panel-note";
   intro.textContent = `Currently ${closures.length} closure(s) active.`;
   closurePanel.appendChild(intro);
 
-  if (closures.length > 0) {
-    const list = document.createElement("ul");
-    closures.forEach((c) => {
-      const li = document.createElement("li");
-      li.textContent = `Edge ${c.edge}: ${htmlEscape(c.reason)} — ${formatPerMille(c.perMille)}`;
-      list.appendChild(li);
-    });
-    closurePanel.appendChild(list);
+  if (closures.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "panel-empty";
+    empty.textContent = "No closures active. The overlay is empty — every route below is the static truth.";
+    closurePanel.appendChild(empty);
+    return;
   }
+
+  // A wall of 128 identical rows is unreadable. Severity is carried by
+  // data-permille (full closures are tinted and ruled) so the eye can sort.
+  const list = document.createElement("ul");
+  list.className = "closure-list";
+  closures.forEach((c) => {
+    const li = document.createElement("li");
+    li.dataset.permille = String(c.perMille);
+    const edge = document.createElement("span");
+    edge.className = "closure-meta";
+    edge.textContent = `Edge ${c.edge}:`;
+    const reason = document.createElement("span");
+    reason.className = "closure-reason";
+    reason.textContent = htmlEscape(c.reason);
+    const factor = document.createElement("span");
+    factor.className = "closure-meta";
+    factor.textContent = formatPerMille(c.perMille);
+    li.append(edge, reason, factor);
+    list.appendChild(li);
+  });
+  closurePanel.appendChild(list);
 }
 
 function renderBenchPanel(rows: BenchmarkRow[]): void {
   if (!benchPanel) return;
   benchPanel.innerHTML = "";
 
-  const h2 = document.createElement("h2");
-  h2.textContent = "Static vs Dynamic Latency";
-  benchPanel.appendChild(h2);
-
   if (rows.length === 0) {
     const empty = document.createElement("p");
-    empty.textContent = "Run a benchmark to compare static vs dynamic latency.";
+    empty.className = "panel-empty";
+    empty.textContent = "Run a benchmark to compare static vs dynamic routing latency.";
     benchPanel.appendChild(empty);
     return;
   }
+
+  const scroll = document.createElement("div");
+  scroll.className = "bench-scroll";
 
   const table = document.createElement("table");
   table.className = "benchmark-card";
@@ -377,7 +436,7 @@ function renderBenchPanel(rows: BenchmarkRow[]): void {
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
-  benchPanel.appendChild(table);
+  scroll.appendChild(table);
 
   // Percentile summary. The per-query rows above are honest but useless as a
   // headline: a run of 100 queries cannot be read at a glance, and "is the
@@ -420,7 +479,8 @@ function renderBenchPanel(rows: BenchmarkRow[]): void {
     pctBody.appendChild(tr);
   }
   percentileTable.appendChild(pctBody);
-  benchPanel.appendChild(percentileTable);
+  scroll.appendChild(percentileTable);
+  benchPanel.appendChild(scroll);
 }
 
 function renderColdStartBanner(visible: boolean): void {
@@ -467,6 +527,15 @@ async function init(): Promise<void> {
     };
   }
 
+  // The banner's explicit retry affordance. The inline <a id="refresh-banner">
+  // stays for the same action so both controls prove the same path.
+  const retryButton = $<HTMLButtonElement>("banner-retry");
+  if (retryButton) {
+    retryButton.onclick = () => {
+      void handleRouteGo();
+    };
+  }
+
   const routeForm = el("route-form");
   if (routeForm && goButton) {
     routeForm.onsubmit = (ev) => {
@@ -487,16 +556,17 @@ async function init(): Promise<void> {
     applyClosureButton.onclick = async () => {
       if (!closureEdgeInput || !closureReasonInput || !closurePerMilleInput) return;
       const edgeV = parseNodeIdInput(closureEdgeInput.value, "Edge ID");
-      if (!edgeV.ok) { alert(edgeV.message); return; }
+      if (!edgeV.ok) { showFieldError("closure-error", edgeV.message); return; }
       const reason = closureReasonInput.value.trim() || "unspecified";
       const pmV = parsePerMilleInput(closurePerMilleInput.value);
-      if (!pmV.ok) { alert(pmV.message); return; }
+      if (!pmV.ok) { showFieldError("closure-error", pmV.message); return; }
 
       try {
         const updated = await postClosures([{ edge: edgeV.id, reason, perMille: pmV.perMille }]);
+        clearFieldError("closure-error");
         renderClosurePanel(updated);
       } catch (err) {
-        alert(`Failed to apply closure: ${err}`);
+        showFieldError("closure-error", `Failed to apply closure: ${err}`);
       }
     };
   }
@@ -505,9 +575,10 @@ async function init(): Promise<void> {
     resetClosuresButton.onclick = async () => {
       try {
         await resetClosures();
+        clearFieldError("closure-error");
         renderClosurePanel([]);
       } catch (err) {
-        alert(`Failed to reset closures: ${err}`);
+        showFieldError("closure-error", `Failed to reset closures: ${err}`);
       }
     };
   }
@@ -525,19 +596,21 @@ async function init(): Promise<void> {
 async function handleRouteGo(): Promise<void> {
   if (!sourceInput || !targetInput) return;
   const sourceV = parseNodeIdInput(sourceInput.value, "Source node");
-  if (!sourceV.ok) { alert(sourceV.message); return; }
+  if (!sourceV.ok) { showFieldError("route-error", sourceV.message); return; }
   const targetV = parseNodeIdInput(targetInput.value, "Target node");
-  if (!targetV.ok) { alert(targetV.message); return; }
+  if (!targetV.ok) { showFieldError("route-error", targetV.message); return; }
 
   const algorithm = (algorithmSelect?.value as Algorithm) ?? "dijkstra";
 
   try {
+    clearFieldError("route-error");
     renderColdStartBanner(false);
     const result = await fetchRoute(sourceV.id, targetV.id, algorithm);
     const closures = await fetchClosures();
     renderRoutePanel(result, closures);
   } catch (err) {
     console.error("[console] renderRouteGo failed:", err);
+    showFieldError("route-error", "Route request failed. The router may be cold — see the notice below.");
     renderColdStartBanner(true);
     renderRoutePanel(null, []);
   }
@@ -546,15 +619,18 @@ async function handleRouteGo(): Promise<void> {
 async function handleBenchRun(): Promise<void> {
   if (!benchSourceInput || !benchTargetInput) return;
   const sourceV = parseNodeIdInput(benchSourceInput.value, "Source node");
-  if (!sourceV.ok) { alert(sourceV.message); return; }
+  if (!sourceV.ok) { showFieldError("bench-error", sourceV.message); return; }
   const targetV = parseNodeIdInput(benchTargetInput.value, "Target node");
-  if (!targetV.ok) { alert(targetV.message); return; }
+  if (!targetV.ok) { showFieldError("bench-error", targetV.message); return; }
 
   try {
+    clearFieldError("bench-error");
     renderColdStartBanner(false);
     const rows = await runBenchmark(sourceV.id, targetV.id);
     renderBenchPanel(rows);
-  } catch {
+  } catch (err) {
+    console.error("[console] handleBenchRun failed:", err);
+    showFieldError("bench-error", "Benchmark run failed. The router may be cold — see the notice below.");
     renderColdStartBanner(true);
     renderBenchPanel([]);
   }

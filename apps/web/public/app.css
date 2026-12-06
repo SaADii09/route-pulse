@@ -1,173 +1,767 @@
-/* RoutePulse Console - Panel Styles */
+/* ==========================================================================
+   RoutePulse Console — design system
+   A high-contrast real-time geospatial dispatch console.
+
+   Everything visual lives in this file. It is the whole design system for this
+   repo: there is no Tailwind here and none is wanted, so the tokens below are
+   the source of truth rather than a theme layer over someone else's.
+
+   Layers: tokens → base → portfolio frame → console layout → panels →
+           forms → KPI rail → map → closure list → benchmark tables →
+           banner → footer → states → responsive → motion.
+   ========================================================================== */
+
+/* --- 1. Type ------------------------------------------------------------
+   Space Grotesk for headings, Inter for body. Both are self-hosted from
+   /fonts as variable woff2, so the console keeps working offline and pulls
+   nothing from a CDN at runtime. Each family is one file; the weight axis
+   interpolates, which is why a single @font-face covers 400–700.             */
+
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: block;
+  src: url("/fonts/space-grotesk-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: block;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+}
+
+/* --- 2. Tokens ---------------------------------------------------------- */
 
 :root {
-  --bg: #f8f9fa;
-  --fg: #212529;
-  --muted: #6c757d;
-  --accent: #0066ff;
-  --success: #28a745;
-  --warning: #ffc107;
-  --danger: #dc3545;
+  /* Surfaces: a near-black dispatch scale. --bg is the wall, --surface the
+     panel, --surface-2 the inset (map, code, tables). */
+  --bg: #0a0e14;
+  --surface: #10161f;
+  --surface-2: #0c1219;
+  --surface-3: #161d27;
+
+  /* Hairlines. One 1px discipline, three weights of it. */
+  --border: #1e2733;
+  --border-strong: #2b3644;
+  --border-glow: #33465c;
+
+  /* Type. */
+  --fg: #e6edf3;
+  --fg-dim: #b3c0cd;
+  --muted: #8d9bab;
+  --muted-2: #66788a;
+
+  /* Signature accents: alert-amber for anything that demands attention,
+     route-cyan for the route and interactive affordances. */
+  --amber: #f59e0b;
+  --amber-dim: #b26e04;
+  --cyan: #06b6d4;
+  --cyan-dim: #0e7490;
+
+  /* Semantic. */
+  --ok: #3fb950;
+  --warn: #d29922;
+  --danger: #f85149;
+
+  /* Space: a strict 4px grid, 8px preferred. */
+  --s-1: 0.25rem;  /* 4  */
+  --s-2: 0.5rem;   /* 8  */
+  --s-3: 0.75rem;  /* 12 */
+  --s-4: 1rem;     /* 16 */
+  --s-5: 1.5rem;   /* 24 */
+  --s-6: 2rem;     /* 32 */
+  --s-7: 3rem;     /* 48 */
+  --s-8: 4rem;     /* 64 */
+
+  /* Radii: few and consistent. Sharp is the console look; only the smallest
+     controls round, and nothing rounds "a bit". */
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-3: 8px;
+
+  /* Elevation: hairlines do the work. Shadow is reserved for the one
+     floating thing (the mobile drawer) so depth never becomes soup. */
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.55);
+
+  /* Type scale: 1.25 ratio, tightened at the display end. */
+  --t-xs: 0.75rem;
+  --t-sm: 0.8125rem;
+  --t-base: 0.875rem;
+  --t-md: 1rem;
+  --t-lg: 1.25rem;
+  --t-xl: 1.5625rem;
+  --t-2xl: 1.953rem;
+
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, monospace;
+
+  /* Focus: one ring across the whole app, and the same one across the
+     portfolio's four sibling repos. Never remove it. */
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--cyan);
+
+  /* Layout. */
+  --rail: 16rem;
+  --measure: 68ch;
+  --z-drawer: 40;
+}
+
+/* --- 3. Base ------------------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, sans-serif;
-  background: var(--bg);
-  color: var(--fg);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--t-base);
+  line-height: 1.55;
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-/* Panels */
-
-#route-panel,
-#closure-panel,
-#bench-panel {
-  background: white;
-  border-radius: 8px;
-  padding: 1rem;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+/* The footer sits at the bottom of a short page rather than hugging the
+   content, so the console reads as a framed instrument. */
+.site-footer {
+  margin-top: auto;
 }
 
-/* Route panel */
-
-#route-panel h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.1rem;
+/* Every live number is tabular. A dispatch console whose digits jitter as
+   they update cannot be read at a glance, and this is the cheapest fix. */
+.kpi-value,
+.benchmark-card td,
+.benchmark-card th,
+.closure-meta,
+.route-metrics,
+.sysstat {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
-.route-visualizer {
-  width: 100%;
-  height: 400px;
-  position: relative;
-  background: #fff;
-  border: 1px solid #e0e0e0;
-  border-radius: 4px;
-  overflow: hidden;
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin: 0;
 }
 
-.route-path {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 3;
+h2 {
+  font-size: var(--t-md);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fg);
 }
 
-.route-marker {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  background: var(--accent);
-  border-radius: 50%;
-  cursor: pointer;
+p {
+  margin: 0 0 var(--s-2);
 }
 
-.closure-marker {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  background: var(--danger);
-  border-radius: 50%;
+a {
+  color: var(--cyan);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in oklab, var(--cyan) 40%, transparent);
+  transition: color 120ms ease, border-color 120ms ease;
 }
 
-/* Closure panel */
-
-#closure-panel h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.1rem;
+a:hover {
+  color: #22d3ee;
+  border-bottom-color: currentColor;
 }
 
-.closure-controls {
-  display: gap 0.5rem;
-  margin-top: 0.5rem;
+/* The one focus style. Visible on keyboard focus only, so a mouse click
+   never leaves a ring behind but a keyboard user always sees where they are. */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+  border-radius: var(--r-1);
 }
 
-.closure-control {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+::selection {
+  background: color-mix(in oklab, var(--cyan) 35%, transparent);
+  color: #fff;
 }
 
-.closure-edge-id {
-  font-family: monospace;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
+/* --- 4. Portfolio frame (chrome shared with the four sibling repos) ------
+   Identical wordmark / nav / footer / 8px grid / focus ring across the
+   portfolio. The frame is the ONLY thing shared; every interior decision
+   below is route-pulse's own.                                          */
 
-.per-mille-control {
+.site-header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+  padding: var(--s-3) var(--s-5);
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%);
 }
 
-.per-mille-control input {
-  width: 60px;
-  padding: 0.25rem;
-  font-size: 0.8rem;
+.wordmark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--t-md);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fg);
+  border-bottom: 2px solid var(--amber);
+  padding-bottom: 2px;
 }
 
-.-per-mille-label {
-  font-size: 0.7rem;
+.wordmark:hover {
+  color: var(--amber);
+  border-bottom-color: currentColor;
+}
+
+.site-nav ul {
+  display: flex;
+  gap: var(--s-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.site-nav a {
+  font-size: var(--t-sm);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border-bottom: 1px solid transparent;
+  padding: var(--s-1) 0;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.site-nav a:hover {
+  color: var(--fg);
+  border-bottom-color: var(--amber);
+}
+
+.site-footer {
+  border-top: 1px solid var(--border);
+  padding: var(--s-4) var(--s-5);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  letter-spacing: 0.02em;
+}
+
+.site-footer .footer-repo {
+  font-family: var(--font-mono);
+  color: var(--fg-dim);
+}
+
+.site-footer .footer-what {
+  color: var(--muted);
+  max-width: var(--measure);
+}
+
+/* --- 5. Console layout -------------------------------------------------- */
+
+.console {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-5) var(--s-5);
+  max-width: 112rem;
+  margin: 0 auto;
+  grid-template-columns: 1fr;
+}
+
+/* The route panel is the focal point: it spans the full width on every
+   viewport so the map owns the screen and nothing competes with it. */
+.panel--route {
+  grid-column: 1 / -1;
+}
+
+.panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding-bottom: var(--s-2);
+  margin-bottom: var(--s-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.panel__tag {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.panel__tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--cyan) 18%, transparent);
+}
+
+.panel__tag--live::before {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--amber) 18%, transparent);
+}
+
+/* --- 6. Panels ---------------------------------------------------------- */
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+  padding: var(--s-4);
+  box-shadow: var(--shadow-panel);
+  min-width: 0; /* grid children must be allowed to shrink below content size */
+}
+
+/* --- 7. Forms ----------------------------------------------------------- */
+
+.console-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3);
+  margin: 0 0 var(--s-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.field > span,
+.field > label {
+  font-size: var(--t-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
-.submit-closure {
-  margin-top: 0.5rem;
-  padding: 0.5rem 1rem;
-  background: var(--accent);
-  color: white;
-  border: none;
-  border-radius: 4px;
+.field input,
+.field select {
+  min-height: 44px; /* touch target floor */
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--t-base);
+  padding: 0 var(--s-2);
+  width: 100%;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.field input::placeholder {
+  color: var(--muted-2);
+}
+
+.field input:hover,
+.field select:hover {
+  border-color: var(--border-glow);
+}
+
+.field input:focus,
+.field select:focus {
+  outline: none;
+  border-color: var(--cyan);
+  background: var(--surface-3);
+}
+
+/* Inline field messages: replaces alert(), which steals focus and traps the
+   keyboard. An operator triaging twenty routes cannot dismiss twenty modals. */
+.field-error {
+  display: none;
+  font-size: var(--t-xs);
+  color: var(--danger);
+  margin-top: var(--s-1);
+}
+
+.field-error[data-visible="true"] {
+  display: block;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.btn {
+  min-height: 44px;
+  padding: 0 var(--s-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  background: var(--surface-3);
+  color: var(--fg);
+  font-family: var(--font-display);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  transition: background-color 120ms ease, border-color 120ms ease,
+    color 120ms ease, transform 80ms ease;
 }
 
-.submit-closure:hover {
-  background: #0052cc;
+.btn:hover {
+  border-color: var(--cyan);
+  color: #fff;
 }
 
-/* Bench panel */
+.btn:active {
+  transform: translateY(1px);
+}
 
-#bench-panel h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.1rem;
+.btn--primary {
+  background: var(--cyan);
+  border-color: var(--cyan);
+  color: #04212b;
+}
+
+.btn--primary:hover {
+  background: #22d3ee;
+  border-color: #22d3ee;
+  color: #04212b;
+}
+
+.btn--ghost {
+  background: transparent;
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* --- 8. KPI rail -------------------------------------------------------- */
+
+.kpi-rail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  overflow: hidden;
+  margin: 0 0 var(--s-3);
+}
+
+/* The route-metrics strip. Each metric keeps its own label and value
+   contiguous so it reads as one figure at a glance. */
+.route-metrics {
+  display: contents;
+}
+
+.route-metrics .kpi {
+  background: var(--surface-2);
+  padding: var(--s-2) var(--s-3);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.route-metrics .kpi strong {
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.route-metrics .kpi-value {
+  font-family: var(--font-display);
+  font-size: var(--t-lg);
+  font-weight: 600;
+  color: var(--fg);
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A delta arrow that only moves when it means something. */
+.route-metrics .kpi--delta .kpi-value {
+  color: var(--amber);
+}
+
+/* --- 9. Map ------------------------------------------------------------- */
+
+.map-shell {
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background:
+    /* Faint survey grid: the "chart paper" under a dispatch board. */
+    linear-gradient(0deg, rgba(45, 60, 78, 0.35) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(45, 60, 78, 0.35) 1px, transparent 1px) 0 0 / 32px 32px,
+    var(--surface-2);
+  overflow: hidden;
+  position: relative;
+}
+
+#map-canvas {
+  width: 100%;
+  height: clamp(16rem, 38vh, 26rem);
+  position: relative;
+}
+
+/* The app's SVG renderer draws into this container. Its own inline colours
+   come from svg-map.ts and were moved onto the token palette. */
+#map-canvas svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Map legend: real accessible controls, AA contrast, keyboard reachable. */
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  padding: var(--s-2) var(--s-3);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--t-xs);
+  color: var(--muted);
+}
+
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  white-space: nowrap;
+}
+
+.legend-chip::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.legend-chip--route {
+  color: var(--cyan);
+}
+
+.legend-chip--start {
+  color: var(--ok);
+}
+
+.legend-chip--end {
+  color: var(--amber);
+}
+
+.legend-chip--closure {
+  color: var(--danger);
+}
+
+/* --- 10. Route summary & closure list ----------------------------------- */
+
+.route-summary,
+.closures-section {
+  font-size: var(--t-sm);
+  color: var(--fg-dim);
+  margin: 0 0 var(--s-3);
+  overflow-wrap: anywhere;
+}
+
+.route-summary strong,
+.closures-section strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.route-summary {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  line-height: 1.7;
+}
+
+.closure-list {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  overflow: hidden;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.closure-list li {
+  background: var(--surface-2);
+  padding: var(--s-2) var(--s-3);
+  font-size: var(--t-xs);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+  align-items: baseline;
+}
+
+/* A wall of 128 identical rows is unreadable. Severity by per-mille gives
+   the eye something to sort by. */
+.closure-list li[data-permille="1000"] {
+  background: color-mix(in oklab, var(--danger) 12%, var(--surface-2));
+  border-left: 2px solid var(--danger);
+}
+
+.closure-meta {
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+
+.closure-reason {
+  color: var(--fg-dim);
+}
+
+.panel-note {
+  font-size: var(--t-xs);
+  color: var(--muted-2);
+  margin: var(--s-2) 0 0;
+}
+
+/* Empty / loading states are real states, not absence of content. */
+.panel-empty {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-2);
+  padding: var(--s-4);
+  color: var(--muted);
+  font-size: var(--t-sm);
+  text-align: center;
+}
+
+/* --- 11. Benchmark tables ----------------------------------------------- */
+
+/* A benchmark card is a data table, and data tables get horizontal scroll
+   rather than being squashed. The E2E suite asserts the DOCUMENT never scrolls
+   sideways at 375px, so the scroll has to live here, inside the panel, not on
+   the page. */
+.bench-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .benchmark-card {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 0.5rem;
+  margin: var(--s-2) 0 var(--s-4);
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.benchmark-card caption {
+  text-align: left;
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding-bottom: var(--s-2);
 }
 
 .benchmark-card th,
 .benchmark-card td {
-  padding: 0.5rem;
-  border: 1px solid #e0e0e0;
+  padding: var(--s-2);
+  border-bottom: 1px solid var(--border);
   text-align: right;
+  white-space: nowrap;
 }
 
 .benchmark-card th {
   text-align: left;
-  width: 40%;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: var(--t-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom-color: var(--border-strong);
+}
+
+.benchmark-card tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.benchmark-card .label,
+.benchmark-card .query {
+  font-family: var(--font-mono);
+  color: var(--fg-dim);
+  text-align: left;
+}
+
+.benchmark-card .static {
+  color: var(--fg-dim);
+}
+
+/* The dynamic column is the one being argued about; it earns the accent. */
+.benchmark-card .dynamic {
+  color: var(--amber);
 }
 
 .benchmark-card .pct {
-  text-align: center;
+  color: var(--cyan);
 }
 
-.benchmark-card .route {
-  text-align: left;
+.benchmark-card .bench-p99 .label {
+  color: var(--amber);
+}
 
-/* Cold start banner */
+.benchmark-card .delta {
+  font-family: var(--font-mono);
+}
+
+/* --- 12. Cold-start banner ---------------------------------------------- */
 
 .banner {
-  padding: 0.75rem;
-  background: #fff3cd;
-  color: #856404;
-  border: 1px solid #ffeeba;
-  border-radius: 4px;
-  margin-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--amber-dim);
+  border-left-width: 3px;
+  border-radius: var(--r-2);
+  background: color-mix(in oklab, var(--amber) 10%, var(--surface));
+  color: var(--amber);
+  font-size: var(--t-sm);
 }
 
 .banner.hidden {
@@ -175,22 +769,138 @@ body {
 }
 
 .banner a {
-  color: #856404;
-  text-decoration: underline;
+  color: var(--amber);
+  border-bottom-color: currentColor;
 }
 
-/* Button styles */
-
-button {
-  cursor: pointer;
+.banner__retry {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0 var(--s-3);
 }
 
-/* Responsive */
+/* --- 13. Responsive ----------------------------------------------------- */
 
-@media (max-width: 600px) {
-  #route-panel,
-  #closure-panel,
-  #bench-panel {
-    padding: 0.5rem;
+/* Tablet: two columns for the side panels, rail stays four-up. */
+@media (min-width: 48rem) {
+  .console {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--s-5);
+  }
+
+  .panel--route {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Desktop: route spans; closure and benchmark share the lower row. */
+@media (min-width: 75rem) {
+  .console {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: var(--s-4);
+  }
+
+  .panel--route {
+    grid-column: 1 / -1;
+  }
+
+  .panel--closure {
+    grid-column: 1;
+  }
+
+  .panel--bench {
+    grid-column: 2;
+  }
+}
+
+/* Mobile (375): the map owns the screen and every rail compresses. Nothing
+   may scroll sideways — the E2E suite asserts scrollWidth <= innerWidth at
+   this width, and a dispatch console you have to pan sideways is broken. */
+@media (max-width: 30rem) {
+  .site-header {
+    padding: var(--s-3) var(--s-4);
+  }
+
+  .site-nav ul {
+    gap: var(--s-3);
+  }
+
+  .console {
+    padding: var(--s-3) var(--s-4) var(--s-4);
+    gap: var(--s-3);
+  }
+
+  .panel {
+    padding: var(--s-3);
+  }
+
+  .kpi-rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The map gets the vertical share; the rail stays a compact strip rather
+     than a drawer, because a value hidden behind a toggle is a value the
+     operator cannot read while driving. */
+  #map-canvas {
+    height: clamp(12rem, 42vh, 18rem);
+  }
+
+  .console-form {
+    gap: var(--s-2);
+  }
+
+  .field {
+    flex: 1 1 6rem;
+  }
+
+  .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .benchmark-card {
+    font-size: var(--t-xs);
+  }
+
+  .benchmark-card th,
+  .benchmark-card td {
+    padding: var(--s-1) var(--s-2);
+  }
+}
+
+/* --- 14. Motion --------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* --- 15. Print / high contrast ------------------------------------------ */
+
+@media print {
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  .site-header,
+  .site-footer,
+  .map-shell {
+    border-color: #999;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --muted: #c3ced9;
+    --muted-2: #9fb0bf;
+    --border: #3a4a5c;
+    --border-strong: #4a5d70;
   }
 }

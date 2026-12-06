@@ -3,49 +3,138 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RoutePulse Console</title>
+  <meta name="color-scheme" content="dark" />
+  <meta name="description" content="RoutePulse — a deterministic routing, VRP and disruption engine. Live console: shortest paths across three algorithms, closure overlays, and static-vs-dynamic routing latency." />
+  <title>RoutePulse — Routing & Disruption Console</title>
   <link rel="stylesheet" href="/app.css" />
+  <link rel="preload" href="/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body>
-  <div id="route-panel"></div>
-  <div id="closure-panel"></div>
-  <div id="bench-panel"></div>
-  <div id="cold-start-banner" class="banner hidden">
-    Free tier: cold start may be slow. <a href="#" id="refresh-banner">Refresh</a>.
+  <!-- Portfolio frame. Chrome only — identical across the four sibling repos
+       by intent, while everything inside <main> stays route-pulse's own. -->
+  <header class="site-header">
+    <a class="wordmark" href="/">Saad Ahmad</a>
+    <nav class="site-nav" aria-label="Portfolio">
+      <ul>
+        <li><a href="#work">Work</a></li>
+        <li><a href="#resume">Resume</a></li>
+        <li><a href="#contact">Contact</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main class="console" id="work">
+    <!-- ============ Route panel: the focal point ============ -->
+    <section class="panel panel--route" aria-labelledby="route-title">
+      <div class="panel__head">
+        <h2 id="route-title">Route Visualizer</h2>
+        <span class="panel__tag">grid · 1936 vertices</span>
+      </div>
+
+      <form id="route-form" class="console-form" novalidate>
+        <div class="field">
+          <label for="route-source">Source</label>
+          <input type="number" id="route-source" name="source" min="0" max="1935" placeholder="0" inputmode="numeric" />
+        </div>
+        <div class="field">
+          <label for="route-target">Target</label>
+          <input type="number" id="route-target" name="target" min="0" max="1935" placeholder="7" inputmode="numeric" />
+        </div>
+        <div class="field">
+          <label for="route-algorithm">Algorithm</label>
+          <select id="route-algorithm" name="algorithm">
+            <option value="dijkstra">Dijkstra</option>
+            <option value="astar">A*</option>
+            <option value="bidirectional">Bidirectional</option>
+          </select>
+        </div>
+        <button type="submit" id="route-go" class="btn btn--primary">Compute route</button>
+        <p class="field-error" id="route-error" role="alert" aria-live="polite"></p>
+      </form>
+
+      <!-- The client renders its own KPI rail, metrics and map in here. -->
+      <div id="route-panel"></div>
+
+      <div class="map-shell">
+        <div id="map-canvas" role="img" aria-label="Route map: schematic of the computed path through the road grid, with closure markers"></div>
+        <div class="map-legend" aria-label="Map legend">
+          <span class="legend-chip legend-chip--route">Route</span>
+          <span class="legend-chip legend-chip--start">Origin</span>
+          <span class="legend-chip legend-chip--end">Destination</span>
+          <span class="legend-chip legend-chip--closure">Closure</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Closure injector ============ -->
+    <section class="panel panel--closure" aria-labelledby="closure-title">
+      <div class="panel__head">
+        <h2 id="closure-title">Closure Injector</h2>
+        <span class="panel__tag">overlay</span>
+      </div>
+
+      <form id="closure-form" class="console-form" novalidate>
+        <div class="field">
+          <label for="closure-edge">Edge ID</label>
+          <input type="number" id="closure-edge" name="edge" min="0" max="7743" placeholder="0" inputmode="numeric" />
+        </div>
+        <div class="field">
+          <label for="closure-reason">Reason</label>
+          <input type="text" id="closure-reason" name="reason" placeholder="roadwork" />
+        </div>
+        <div class="field">
+          <label for="closure-permille">Per-mille</label>
+          <input type="number" id="closure-permille" name="permille" min="1" max="1000" value="1000" inputmode="numeric" />
+        </div>
+        <button type="button" id="closure-apply" class="btn">Apply closure</button>
+        <button type="button" id="closure-reset" class="btn btn--ghost">Reset</button>
+        <p class="field-error" id="closure-error" role="alert" aria-live="polite"></p>
+      </form>
+
+      <div id="closure-panel"></div>
+    </section>
+
+    <!-- ============ Benchmark panel ============ -->
+    <section class="panel panel--bench" aria-labelledby="bench-title">
+      <div class="panel__head">
+        <h2 id="bench-title">Static vs Dynamic Latency</h2>
+        <span class="panel__tag panel__tag--live">live measurement</span>
+      </div>
+
+      <form id="bench-form" class="console-form" novalidate>
+        <div class="field">
+          <label for="bench-source">Source</label>
+          <input type="number" id="bench-source" name="source" min="0" max="1935" placeholder="0" inputmode="numeric" />
+        </div>
+        <div class="field">
+          <label for="bench-target">Target</label>
+          <input type="number" id="bench-target" name="target" min="0" max="1935" placeholder="7" inputmode="numeric" />
+        </div>
+        <button type="submit" id="bench-run" class="btn btn--primary">Run benchmark</button>
+        <p class="field-error" id="bench-error" role="alert" aria-live="polite"></p>
+      </form>
+
+      <div id="bench-panel"></div>
+      <p class="panel-note">
+        Percentiles are nearest-rank over the same measured samples, so no second
+        measurement is taken and no number can drift between the table and the summary.
+      </p>
+    </section>
+  </main>
+
+  <div id="cold-start-banner" class="banner hidden" role="status" aria-live="polite">
+    <span>Free tier: cold start may be slow.</span>
+    <a href="#" id="refresh-banner">Refresh</a>
+    <button type="button" id="banner-retry" class="btn btn--ghost banner__retry">Retry</button>
   </div>
 
-  <!-- Route panel inputs -->
-  <form id="route-form" style="margin:1rem 0; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:end;">
-    <label>Source <input type="number" id="route-source" min="0" max="1935" placeholder="0" style="width:80px;" /></label>
-    <label>Target <input type="number" id="route-target" min="0" max="1935" placeholder="100" style="width:80px;" /></label>
-    <label>Algorithm
-      <select id="route-algorithm" style="width:140px;">
-        <option value="dijkstra">Dijkstra</option>
-        <option value="astar">A*</option>
-        <option value="bidirectional">Bidirectional</option>
-      </select>
-    </label>
-    <button type="submit" id="route-go">Go</button>
-  </form>
-  <div id="map-canvas" style="width:100%; height:400px; border:1px solid #e0e0e0; border-radius:4px; margin-bottom:1rem;"></div>
-
-  <!-- Closure panel inputs -->
-  <form id="closure-form" style="margin:1rem 0; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:end;">
-    <label>Edge ID <input type="number" id="closure-edge" min="0" max="7743" placeholder="edge" style="width:90px;" /></label>
-    <label>Reason <input type="text" id="closure-reason" placeholder="roadwork" style="width:140px;" /></label>
-    <label>Per-mille <input type="number" id="closure-permille" min="1" max="1000" value="1000" style="width:80px;" /></label>
-    <button type="button" id="closure-apply">Apply Closure</button>
-    <button type="button" id="closure-reset">Reset Closures</button>
-  </form>
-
-  <!-- Bench panel inputs -->
-  <form id="bench-form" style="margin:1rem 0; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:end;">
-    <label>Source <input type="number" id="bench-source" min="0" max="1935" placeholder="0" style="width:80px;" /></label>
-    <label>Target <input type="number" id="bench-target" min="0" max="1935" placeholder="100" style="width:80px;" /></label>
-    <button type="submit" id="bench-run">Run Benchmark</button>
-  </form>
+  <footer class="site-footer" id="contact">
+    <span class="footer-repo">route-pulse</span>
+    <span class="footer-what">Deterministic routing, VRP and disruption engine — A*, Dijkstra and bidirectional search with 100% cost agreement.</span>
+    <span class="footer-repo">github.com/SaADii09</span>
+  </footer>
 
   <script type="module" src="/client/console.js"></script>
-  
 </body>
 </html>

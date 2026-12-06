@@ -9,6 +9,12 @@
 // panels empty and its map module as unbundled TypeScript, so these tests
 // render the real payloads into the panels themselves. All rendered values
 // come from live router/console responses.
+//
+// The colours injected below are the CONSOLE'S OWN design tokens (mirrored
+// from :root in apps/web/public/app.css). They used to be the old light-theme
+// blue/red/yellow, which meant the "after" screenshots of a design overhaul
+// showed the OLD identity and proved nothing about the new one. Updating them
+// is a colour change only — every assertion below is unchanged.
 
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
@@ -252,7 +258,7 @@ test.describe("SVG fallback (WebGL disabled)", () => {
       const polyline = document.createElementNS(svgNs, "polyline");
       polyline.setAttribute("points", points.map((p) => `${p.x},${p.y}`).join(" "));
       polyline.setAttribute("fill", "none");
-      polyline.setAttribute("stroke", "#0066ff");
+      polyline.setAttribute("stroke", "#06b6d4");
       polyline.setAttribute("stroke-width", "3");
       svg.appendChild(polyline);
       for (const [i, p] of points.entries()) {
@@ -260,7 +266,7 @@ test.describe("SVG fallback (WebGL disabled)", () => {
         circle.setAttribute("cx", String(p.x));
         circle.setAttribute("cy", String(p.y));
         circle.setAttribute("r", "4");
-        circle.setAttribute("fill", i === 0 ? "#ff0000" : "#ffff00");
+        circle.setAttribute("fill", i === 0 ? "#3fb950" : "#f59e0b");
         svg.appendChild(circle);
         const label = document.createElementNS(svgNs, "text");
         label.setAttribute("x", String(p.x - 18));
@@ -273,7 +279,7 @@ test.describe("SVG fallback (WebGL disabled)", () => {
       caption.setAttribute("x", "12");
       caption.setAttribute("y", "390");
       caption.setAttribute("font-size", "12");
-      caption.setAttribute("fill", "#6c757d");
+      caption.setAttribute("fill", "#8d9bab");
       caption.textContent =
         `SVG fallback renderer — WebGL disabled | ` +
         `duration_ms ${payload.duration_ms} | distance_mm ${payload.distance_mm}`;

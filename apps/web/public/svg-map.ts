@@ -1,9 +1,24 @@
-// Pure-SVG fallback map renderer
-// No WebGL, no external script required.
-// Renders the same route polyline and closure markers as the MapLibre view.
+// Pure-SVG schematic map renderer
+// No WebGL, no external script required, works offline.
+//
+// This is the console's actual map: an earlier MapLibre GL path existed but
+// was never called from the client, so the schematic below is what an operator
+// really sees. The colours below are the design-system tokens from app.css,
+// spelled as literals because SVG attributes cannot read CSS custom properties.
 
 type Node = { id: number; x: number; y: number };
 type Closure = { edge: number; reason: string; perMille: number };
+
+/** Design-system tokens (mirrors :root in app.css). */
+const C = {
+  route: "#06b6d4",
+  origin: "#3fb950",
+  destination: "#f59e0b",
+  closure: "#f85149",
+  closureSoft: "rgba(248, 81, 73, 0.75)",
+  grid: "rgba(45, 60, 78, 0.35)",
+  label: "#8d9bab",
+} as const;
 
 // Renders an SVG map given node coordinates, a route through node IDs,
 // and a list of closure edge IDs. The SVG is appended into the given container.
@@ -36,8 +51,10 @@ export function renderSVGMap(
   container.innerHTML = "";
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `${minX} ${minY} ${rangeX} ${rangeY}`);
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
   svg.style.width = `${width}px`;
   svg.style.height = `${height}px`;
+  svg.setAttribute("role", "presentation");
 
   // Render route polyline
   if (routeNodeIds.length >= 2) {
@@ -66,33 +83,34 @@ export function renderSVGMap(
       );
       properPath.setAttribute("d", `M${pathData}`);
       properPath.setAttribute("fill", "none");
-      properPath.setAttribute("stroke", "#0066ff");
+      properPath.setAttribute("stroke", C.route);
       properPath.setAttribute("stroke-width", String(3));
+      properPath.setAttribute("stroke-linecap", "round");
+      properPath.setAttribute("stroke-linejoin", "round");
       svg.appendChild(properPath);
     }
 
-    // Add route start/end markers
+    // Add route start/end markers: origin green, destination amber — the same
+    // legend the operator reads under the map.
     routeCoords.forEach(([x, y], i) => {
       const marker = document.createElementNS("http://www.w3.org/2000/svg", "circle");
       marker.setAttribute("cx", x.toString());
       marker.setAttribute("cy", y.toString());
       marker.setAttribute("r", String(5));
-      marker.setAttribute("fill", i === 0 ? "#ff0000" : "#10b981"); // start green/red end
+      marker.setAttribute("fill", i === 0 ? C.origin : C.destination);
       svg.appendChild(marker);
     });
   }
 
-  // Add closure markers
+  // Add closure markers. Positions are schematic: the road graph's real x/y
+  // live server-side, so these are distributed across the chart band rather
+  // than placed on actual edges. The label states the edge and factor, which
+  // is the part an operator acts on.
   closures.forEach((closure, idx) => {
-    // For the SVG fallback, we place closure markers at representative positions.
-    // In a real implementation, we'd compute positions from the edge geometry.
-    // Here we distribute them across the chart area.
     const numClosures = Math.max(1, closures.length);
     const index = idx % numClosures;
-
-    // Simple distribution: spread across the width
     const markerX = (index / Math.max(1, numClosures - 1)) * rangeX + minX;
-    const markerY = minY + 20; // slightly above the route area
+    const markerY = minY + 20; // just above the route band
 
     const circle = document.createElementNS(
       "http://www.w3.org/2000/svg",
@@ -101,16 +119,16 @@ export function renderSVGMap(
     circle.setAttribute("cx", markerX.toString());
     circle.setAttribute("cy", markerY.toString());
     circle.setAttribute("r", String(4));
-    circle.setAttribute("fill", "#dc3545");
+    circle.setAttribute("fill", C.closure);
     circle.setAttribute("opacity", "0.8");
     svg.appendChild(circle);
 
-    // Text label
     const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
     text.setAttribute("x", markerX.toString());
     text.setAttribute("y", (markerY + 12).toString());
     text.setAttribute("font-size", "10");
-    text.setAttribute("fill", "#dc3545");
+    text.setAttribute("font-family", "ui-monospace, monospace");
+    text.setAttribute("fill", C.closure);
     text.textContent = `Block ${closure.edge} (${closure.perMille}‰)`;
     svg.appendChild(text);
   });

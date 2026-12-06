@@ -28,6 +28,13 @@ const contentTypeMap: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
+  // Fonts are self-hosted (no CDN at runtime). Browsers REFUSE a font served
+  // with any MIME other than a font one, and the failure is silent — the
+  // @font-face rule is dropped and the page quietly falls back to system-ui,
+  // which is exactly the "no custom font" defect this overhaul removes. These
+  // two entries are load-bearing.
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
 };
 
 // Helper: get content type from file path extension

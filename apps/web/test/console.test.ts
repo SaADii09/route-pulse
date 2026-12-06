@@ -182,3 +182,35 @@ describe("Console browser-free logic", () => {
     });
   });
 });
+
+describe("Self-hosted fonts are served with a font MIME type", () => {
+  // Its own server on port 0 so the assertions are independent of the block above.
+  const fontServer = createServer({
+    port: "0",
+    routerBase: "http://localhost:8200",
+    disruptionsBase: "http://localhost:8030",
+  });
+  const fontPort = Number(fontServer.port) || 3200;
+
+  it("GET /fonts/*.woff2 returns 200 with font/woff2", async () => {
+    for (const family of ["inter-latin.woff2", "space-grotesk-latin.woff2"]) {
+      const res = await Bun.fetch(`http://localhost:${fontPort}/fonts/${family}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("font/woff2");
+      // A real woff2, not an HTML error page or an empty stub.
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      expect(bytes.length).toBeGreaterThan(1000);
+      expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe("wOF2");
+    }
+  });
+
+  it("the shipped CSS references both self-hosted families and no font CDN", async () => {
+    const css = await (await Bun.fetch(`http://localhost:${fontPort}/app.css`)).text();
+    expect(css).toContain("@font-face");
+    expect(css).toContain("/fonts/space-grotesk-latin.woff2");
+    expect(css).toContain("/fonts/inter-latin.woff2");
+    expect(css).toContain('"Space Grotesk"');
+    expect(css).toContain('"Inter"');
+    expect(css).not.toContain("https://");
+  });
+});
