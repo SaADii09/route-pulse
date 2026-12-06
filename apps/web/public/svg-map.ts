@@ -28,9 +28,6 @@ export function renderSVGMap(
   closures: Closure[],
   container: HTMLElement
 ): void {
-  const width = container.clientWidth || 800;
-  const height = container.clientHeight || 400;
-
   // Compute bounds from node coordinates
   let minX = Infinity,
     minY = Infinity,
@@ -52,8 +49,13 @@ export function renderSVGMap(
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `${minX} ${minY} ${rangeX} ${rangeY}`);
   svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-  svg.style.width = `${width}px`;
-  svg.style.height = `${height}px`;
+  // Size to the container in PERCENTAGES, not the measured pixel width. A
+  // fixed pixel width freezes at whatever the container was when the route
+  // was drawn, so narrowing the window leaves the SVG wider than its box and
+  // the whole document scrolls sideways — which is exactly what the E2E
+  // overflow assertion forbids. The viewBox does the scaling instead.
+  svg.style.width = "100%";
+  svg.style.height = "100%";
   svg.setAttribute("role", "presentation");
 
   // Render route polyline

@@ -407,8 +407,10 @@ a:hover {
   margin-top: var(--s-1);
 }
 
+/* Takes its own row inside the flex form rather than squeezing a control. */
 .field-error[data-visible="true"] {
   display: block;
+  flex-basis: 100%;
 }
 
 .field input[aria-invalid="true"] {
