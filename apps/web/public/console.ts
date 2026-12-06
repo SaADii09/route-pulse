@@ -107,6 +107,15 @@ function showFieldError(id: string, message: string): void {
   if (!node) return;
   node.textContent = message;
   node.setAttribute("data-visible", "true");
+  // Mark every field this region describes as invalid, so the danger border in
+  // app.css (.field input[aria-invalid="true"]) actually activates. Resolved
+  // through aria-describedby rather than a hardcoded id pair, so adding a
+  // field to the form cannot leave one of the two out of step.
+  for (const input of Array.from(document.querySelectorAll<HTMLInputElement>("input[aria-describedby]"))) {
+    if (input.getAttribute("aria-describedby") === id) {
+      input.setAttribute("aria-invalid", "true");
+    }
+  }
 }
 
 function clearFieldError(id: string): void {
@@ -114,6 +123,11 @@ function clearFieldError(id: string): void {
   if (!node) return;
   node.textContent = "";
   node.removeAttribute("data-visible");
+  for (const input of Array.from(document.querySelectorAll<HTMLInputElement>("input[aria-describedby]"))) {
+    if (input.getAttribute("aria-describedby") === id) {
+      input.removeAttribute("aria-invalid");
+    }
+  }
 }
 
 function htmlEscape(s: string): string {

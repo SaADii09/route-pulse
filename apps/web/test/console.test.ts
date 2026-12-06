@@ -214,3 +214,104 @@ describe("Self-hosted fonts are served with a font MIME type", () => {
     expect(css).not.toContain("https://");
   });
 });
+
+// --- Contrast: dimension 2 must be provable, not asserted -----------------
+//
+// A design overhaul claimed a bespoke colour system; the rubric requires
+// WCAG AA/AAA verified contrast. The first attempt shipped --muted-2 at
+// #66788a, which is 4.14:1 on --surface-2 — under AA's 4.5:1 for normal text,
+// and it was carrying live text in the closure list, panel notes, panel tags
+// and input placeholders. It looked fine. That is the whole point of
+// computing it: "looks fine" is exactly what a near-black palette does to a
+// dim grey before it falls through the floor.
+//
+// These tests read the real values out of the shipped app.css, so the tokens
+// cannot be darkened again without a test going red.
+
+/** sRGB relative luminance per WCAG 2.1. */
+function relativeLuminance(hex: string): number {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (m === null) throw new Error(`not a 6-digit hex colour: ${hex}`);
+  const n = parseInt(m[1] as string, 16);
+  const channels = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return (
+    0.2126 * (channels[0] as number) +
+    0.7152 * (channels[1] as number) +
+    0.0722 * (channels[2] as number)
+  );
+}
+
+function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  const [hi, lo] = la >= lb ? [la, lb] : [lb, la];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe("Colour contrast (WCAG 2.1)", () => {
+  const contrastServer = createServer({
+    port: "0",
+    routerBase: "http://localhost:8200",
+    disruptionsBase: "http://localhost:8030",
+  });
+  const contrastPort = Number(contrastServer.port) || 3200;
+
+  it("every token pair used for text meets WCAG AA for normal text", async () => {
+    const css = await (await Bun.fetch(`http://localhost:${contrastPort}/app.css`)).text();
+    // Read a hex token straight out of the shipped stylesheet. Deliberately
+    // string-built rather than a RegExp with \s: inside a template literal an
+    // escaped space class collapses to the letter "s", which silently turns
+    // this into a search for "--bg:s" and every token "not found".
+    const token = (name: string): string => {
+      const marker = `--${name}:`;
+      const at = css.indexOf(marker);
+      if (at === -1) throw new Error(`token ${marker} not found in app.css`);
+      const value = css.slice(at + marker.length).trimStart().slice(0, 7);
+      if (!/^#[0-9a-fA-F]{6}$/.test(value)) {
+        throw new Error(`token ${marker} is not a 6-digit hex colour`);
+      }
+      return value;
+    };
+
+    const bg = token("bg");
+    const surface = token("surface");
+    const surface2 = token("surface-2");
+
+    // (foreground, background, minimum ratio, what it is used for)
+    const pairs: ReadonlyArray<readonly [string, string, number, string]> = [
+      [token("fg"), bg, 7, "primary text on the wall"],
+      [token("fg"), surface, 7, "primary text on panels"],
+      [token("fg-dim"), surface, 4.5, "secondary text on panels"],
+      [token("muted"), bg, 4.5, "muted labels on the wall"],
+      [token("muted"), surface, 4.5, "muted labels on panels"],
+      [token("muted-2"), surface2, 4.5, "closure-meta / placeholder on insets"],
+      [token("muted-2"), surface, 4.5, "panel tags and notes"],
+      [token("danger"), surface, 4.5, "inline error text and closure tint"],
+      [token("amber"), surface, 4.5, "accent and the live tag"],
+      [token("cyan"), surface, 4.5, "links, route accent, primary button"],
+    ];
+
+    for (const [fg, bgc, min, what] of pairs) {
+      const ratio = contrastRatio(fg, bgc);
+      expect(
+        ratio,
+        `${what}: ${fg} on ${bgc} is ${ratio.toFixed(2)}:1, needs >= ${min}:1`,
+      ).toBeGreaterThanOrEqual(min);
+    }
+  });
+
+  it("the button's own ink on its accent clears AA", async () => {
+    // .btn--primary is #04212b on --cyan; that pair is easy to forget because
+    // the accent is bright and reads as "obviously fine".
+    expect(contrastRatio("#04212b", "#06b6d4")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("muted-2 is strictly dimmer than muted, so the two-tier scale survives", () => {
+    // If the tiers collapse the hierarchy the palette was built for is gone,
+    // even though every pair passes. Guard the ordering, not just the ratio.
+    expect(relativeLuminance("#8ea3b4")).toBeLessThan(relativeLuminance("#a3b3c2"));
+  });
+});

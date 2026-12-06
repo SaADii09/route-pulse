@@ -35,11 +35,11 @@
       <form id="route-form" class="console-form" novalidate>
         <div class="field">
           <label for="route-source">Source</label>
-          <input type="number" id="route-source" name="source" min="0" max="1935" placeholder="0" inputmode="numeric" />
+          <input type="number" id="route-source" name="source" aria-describedby="route-error" min="0" max="1935" placeholder="0" inputmode="numeric" />
         </div>
         <div class="field">
           <label for="route-target">Target</label>
-          <input type="number" id="route-target" name="target" min="0" max="1935" placeholder="7" inputmode="numeric" />
+          <input type="number" id="route-target" name="target" aria-describedby="route-error" min="0" max="1935" placeholder="7" inputmode="numeric" />
         </div>
         <div class="field">
           <label for="route-algorithm">Algorithm</label>
@@ -77,15 +77,15 @@
       <form id="closure-form" class="console-form" novalidate>
         <div class="field">
           <label for="closure-edge">Edge ID</label>
-          <input type="number" id="closure-edge" name="edge" min="0" max="7743" placeholder="0" inputmode="numeric" />
+          <input type="number" id="closure-edge" name="edge" aria-describedby="closure-error" min="0" max="7743" placeholder="0" inputmode="numeric" />
         </div>
         <div class="field">
           <label for="closure-reason">Reason</label>
-          <input type="text" id="closure-reason" name="reason" placeholder="roadwork" />
+          <input type="text" id="closure-reason" name="reason" aria-describedby="closure-error" placeholder="roadwork" />
         </div>
         <div class="field">
           <label for="closure-permille">Per-mille</label>
-          <input type="number" id="closure-permille" name="permille" min="1" max="1000" value="1000" inputmode="numeric" />
+          <input type="number" id="closure-permille" name="permille" aria-describedby="closure-error" min="1" max="1000" value="1000" inputmode="numeric" />
         </div>
         <button type="button" id="closure-apply" class="btn">Apply closure</button>
         <button type="button" id="closure-reset" class="btn btn--ghost">Reset</button>
@@ -105,11 +105,11 @@
       <form id="bench-form" class="console-form" novalidate>
         <div class="field">
           <label for="bench-source">Source</label>
-          <input type="number" id="bench-source" name="source" min="0" max="1935" placeholder="0" inputmode="numeric" />
+          <input type="number" id="bench-source" name="source" aria-describedby="bench-error" min="0" max="1935" placeholder="0" inputmode="numeric" />
         </div>
         <div class="field">
           <label for="bench-target">Target</label>
-          <input type="number" id="bench-target" name="target" min="0" max="1935" placeholder="7" inputmode="numeric" />
+          <input type="number" id="bench-target" name="target" aria-describedby="bench-error" min="0" max="1935" placeholder="7" inputmode="numeric" />
         </div>
         <button type="submit" id="bench-run" class="btn btn--primary">Run benchmark</button>
         <p class="field-error" id="bench-error" role="alert" aria-live="polite"></p>

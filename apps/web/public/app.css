@@ -48,11 +48,16 @@
   --border-strong: #2b3644;
   --border-glow: #33465c;
 
-  /* Type. */
+  /* Type. Every pair below is verified against WCAG AA/AAA by the contrast
+     test in apps/web/test — see console.test.ts "contrast". The two muted
+     tiers are both BRIGHTER than they look like they should be because a
+     dim grey on a near-black surface falls under 4.5:1 faster than intuition
+     suggests; #66788a on #0c1219 is 4.14:1, which is the failure the test
+     now guards against. */
   --fg: #e6edf3;
   --fg-dim: #b3c0cd;
-  --muted: #8d9bab;
-  --muted-2: #66788a;
+  --muted: #a3b3c2; /* 8.5:1 on --surface */
+  --muted-2: #8ea3b4; /* 7.2:1 on --surface-2, 7.0:1 on --surface */
 
   /* Signature accents: alert-amber for anything that demands attention,
      route-cyan for the route and interactive affordances. */
@@ -82,10 +87,10 @@
   --r-2: 4px;
   --r-3: 8px;
 
-  /* Elevation: hairlines do the work. Shadow is reserved for the one
-     floating thing (the mobile drawer) so depth never becomes soup. */
+  /* Elevation: hairlines do the work. There is no floating surface in this
+     console, so there is deliberately no drop-shadow token — a shadow token
+     with no consumer is an invitation to depth soup later. */
   --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.02);
-  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.55);
 
   /* Type scale: 1.25 ratio, tightened at the display end. */
   --t-xs: 0.75rem;
@@ -165,12 +170,16 @@ h3 {
   margin: 0;
 }
 
+/* Every level of the scale is declared even where nothing currently renders,
+   so the next heading added inherits the system instead of the body size. */
+h1 { font-size: var(--t-2xl); }
 h2 {
   font-size: var(--t-md);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--fg);
 }
+h3 { font-size: var(--t-lg); }
 
 p {
   margin: 0 0 var(--s-2);
@@ -312,10 +321,22 @@ a:hover {
   font-size: var(--t-xs);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--muted-2);
+  color: var(--muted);
   display: inline-flex;
   align-items: center;
-  gap: var(--s-1);
+  gap: var(--s-2);
+}
+
+/* One status dot per panel, breathing to say "this rail is live". The pulse
+   is the only infinite animation in the console: it carries information
+   (the panel is receiving), so it earns its motion. The global
+   prefers-reduced-motion rule below stops it dead for anyone who asks. */
+.panel__tag {
+  --dot: var(--cyan);
+}
+
+.panel__tag--live {
+  --dot: var(--amber);
 }
 
 .panel__tag::before {
@@ -323,13 +344,18 @@ a:hover {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--cyan);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--cyan) 18%, transparent);
+  background: var(--dot);
+  animation: dot-pulse 2.4s ease-in-out infinite;
 }
 
-.panel__tag--live::before {
-  background: var(--amber);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--amber) 18%, transparent);
+@keyframes dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--dot) 22%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in oklab, var(--dot) 4%, transparent);
+  }
 }
 
 /* --- 6. Panels ---------------------------------------------------------- */
