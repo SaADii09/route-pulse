@@ -283,10 +283,26 @@ test.describe("Responsive layout — zero horizontal overflow", () => {
       await expect(page.locator("#bench-panel .bench-row")).toHaveCount(3, { timeout: 30_000 });
 
       const result = await page.evaluate(() => {
+        // An element whose box extends past the viewport is only a defect if
+        // nothing clips it. A benchmark table wider than the screen is the
+        // CORRECT responsive pattern — the playbook asks for "real tables" —
+        // provided its scroll lives inside .bench-scroll rather than on the
+        // document. So an offender is an element that overflows AND has no
+        // ancestor that clips or scrolls horizontally.
+        const isClipped = (el: HTMLElement): boolean => {
+          let node: HTMLElement | null = el.parentElement;
+          while (node !== null && node !== document.documentElement) {
+            const ox = getComputedStyle(node).overflowX;
+            if (ox === "auto" || ox === "scroll" || ox === "hidden") return true;
+            node = node.parentElement;
+          }
+          return false;
+        };
+
         const offenders = Array.from(document.querySelectorAll<HTMLElement>("*"))
           .filter((el) => {
             const r = el.getBoundingClientRect();
-            return r.width > 0 && r.right > window.innerWidth + 1;
+            return r.width > 0 && r.right > window.innerWidth + 1 && !isClipped(el);
           })
           .slice(0, 5)
           .map((el) => {
@@ -296,6 +312,7 @@ test.describe("Responsive layout — zero horizontal overflow", () => {
                 : "";
             return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${cls}`;
           });
+
         return {
           scrollWidth: document.documentElement.scrollWidth,
           innerWidth: window.innerWidth,

@@ -326,7 +326,12 @@ function renderRoutePanel(result: RouteResponse | null, closures: Closure[]): vo
     const cell = document.createElement("div");
     cell.className = `kpi${modifier ? ` ${modifier}` : ""}`;
     const strong = document.createElement("strong");
-    strong.textContent = `${label}:`;
+    // The space belongs to the LABEL's textContent, not a stray text node:
+    // appending strong and val adjacently concatenates their text with no
+    // separator, which produced "Algorithm:dijkstra" and broke the spec that
+    // reads this strip. Trailing whitespace inside a flex item is collapsed
+    // visually, so the layout is unaffected either way.
+    strong.textContent = `${label}: `;
     const val = document.createElement("span");
     val.className = "kpi-value";
     val.textContent = value;
