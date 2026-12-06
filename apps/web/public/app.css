@@ -495,6 +495,41 @@ a:hover {
   transform: none;
 }
 
+/* Pressed state on the primary action, so a click has a physical answer. */
+.btn--primary:not(:disabled):active {
+  background: #0e9fbe;
+  border-color: #0e9fbe;
+}
+
+.btn--ghost:not(:disabled):active {
+  background: var(--surface-3);
+}
+
+a:active {
+  color: #67e8f9;
+}
+
+/* Rows in a dense list answer the pointer. An operator scanning 128 closures
+   for one edge needs to know which row they are on. */
+.closure-list li {
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+
+.closure-list li:hover {
+  background: var(--surface-3);
+}
+
+.closure-list li:hover .closure-meta {
+  color: var(--fg-dim);
+}
+
+/* Keyboard reach inside the scrollable list: the row takes a ring when it
+   holds focus, matching the single focus-visible style used everywhere else. */
+.closure-list li:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
 /* --- 8. KPI rail -------------------------------------------------------- */
 
 .kpi-rail {
