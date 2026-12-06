@@ -79,7 +79,13 @@ async function renderRouteIntoPanel(page: Page, route: RouteOk): Promise<void> {
   }, { path: route.path, distance_mm: route.distance_mm, duration_ms: route.duration_ms });
 }
 
-/** Render live closure payloads into #closure-panel (mirrors the app's markup). */
+/** Render live closure payloads into #closure-panel (mirrors the app's markup).
+ *
+ * This helper MUST produce the same structure console.ts renderClosurePanel
+ * produces. An earlier version injected a flat wall of .closure-item divs,
+ * which bypassed .closure-list's max-height and overflow entirely — so the
+ * screenshot showed 128 uncapped rows that the application never renders.
+ * The capture is evidence of the design, so it has to show the design. */
 async function renderClosuresIntoPanel(
   page: Page,
   closures: readonly ClosurePayload[]
@@ -90,10 +96,15 @@ async function renderClosuresIntoPanel(
     const items = payload
       .map(
         (c) =>
-          `<div class="closure-item">Edge ${c.edge}: <span class="per-mille">${c.perMille}‰</span> - ${c.reason}</div>`
+          `<li data-permille="${c.perMille}">` +
+          `<span class="closure-meta">Edge ${c.edge}:</span> ` +
+          `<span class="closure-reason">${c.reason}</span> ` +
+          `<span class="closure-meta">${c.perMille}‰</span></li>`
       )
       .join("");
-    panel.innerHTML = `<div class="closures-section"><strong>Closures:</strong>${items}</div>`;
+    panel.innerHTML =
+      `<p class="panel-note">Currently ${payload.length} closure(s) active.</p>` +
+      `<ul class="closure-list">${items}</ul>`;
   }, closures);
 }
 
@@ -106,7 +117,11 @@ async function renderNoPathIntoPanel(page: Page, error: string): Promise<void> {
   }, { error });
 }
 
-/** Render live p50/p95/p99 rows into #bench-panel (mirrors the app's markup). */
+/** Render live p50/p95/p99 rows into #bench-panel (mirrors the app's markup).
+ *
+ * Also emits the .bench-scroll wrapper console.ts puts around both tables: it
+ * is what keeps a wide table from scrolling the whole document, so a capture
+ * without it would not show the layout the app actually ships. */
 async function renderBenchRowsIntoPanel(page: Page, rows: readonly BenchCardRow[]): Promise<void> {
   await page.evaluate((payload) => {
     const panel = document.querySelector("#bench-panel");
@@ -119,10 +134,12 @@ async function renderBenchRowsIntoPanel(page: Page, rows: readonly BenchCardRow[
       )
       .join("");
     panel.innerHTML = `
-      <table class="benchmark-card">
-        <thead><tr><th>Percentile</th><th>Static (ms)</th><th>Dynamic (ms)</th></tr></thead>
-        <tbody>${body}</tbody>
-      </table>`;
+      <div class="bench-scroll">
+        <table class="benchmark-card">
+          <thead><tr><th>Percentile</th><th>Static (ms)</th><th>Dynamic (ms)</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>`;
   }, rows);
 }
 
@@ -172,7 +189,10 @@ test.describe("RoutePulse console screenshots", () => {
 
     await captureFullPage(page, "closure-injected.png");
 
-    await expect(page.locator("#closure-panel .closure-item")).toHaveCount(INJECTED);
+    // Assert against the app's OWN structure. The old selector was .closure-item,
+    // a class only the test's injected markup ever produced — so this assertion
+    // verified the test's own DOM rather than the application's.
+    await expect(page.locator("#closure-panel .closure-list li")).toHaveCount(INJECTED);
     const stored = asClosuresOk(await expectJson(await get(request, "/api/v1/closures")));
     expect(stored.closures).toHaveLength(INJECTED);
   });
