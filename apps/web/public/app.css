@@ -210,6 +210,29 @@ a:hover {
   color: #fff;
 }
 
+/* Skip link: off-screen until focused, then a real visible control. Keyboard
+   users get it as the first tab stop; sighted mouse users never see it. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: var(--s-2) var(--s-4);
+  background: var(--cyan);
+  color: #04212b;
+  font-family: var(--font-display);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: none;
+}
+
+.skip-link:focus {
+  left: var(--s-4);
+  top: var(--s-4);
+}
+
 /* --- 4. Portfolio frame (chrome shared with the four sibling repos) ------
    Identical wordmark / nav / footer / 8px grid / focus ring across the
    portfolio. The frame is the ONLY thing shared; every interior decision

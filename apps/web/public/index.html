@@ -11,6 +11,11 @@
   <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body>
+  <!-- Skip link: the FIRST tab stop, so a keyboard user can bypass the
+       portfolio nav and land on the console instead of tabbing through three
+       links they did not ask for. Visible only when it has focus. -->
+  <a class="skip-link" href="#work">Skip to console</a>
+
   <!-- Portfolio frame. Chrome only — identical across the four sibling repos
        by intent, while everything inside <main> stays route-pulse's own. -->
   <header class="site-header">
@@ -43,7 +48,7 @@
         </div>
         <div class="field">
           <label for="route-algorithm">Algorithm</label>
-          <select id="route-algorithm" name="algorithm">
+          <select id="route-algorithm" name="algorithm" aria-describedby="route-error">
             <option value="dijkstra">Dijkstra</option>
             <option value="astar">A*</option>
             <option value="bidirectional">Bidirectional</option>
