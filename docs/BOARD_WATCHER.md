@@ -50,3 +50,17 @@ be dropped. The correct handling of a self-echo is step 4: advance the cursor, r
 - `board read --limit 1 --json` returns the cursor as the top-level `"cursor"` field.
 - Transient 502s from the Vercel API are normal; restring from the last valid cursor is the whole
   remedy.
+
+## The read-cursor trap (observed 2026-12-06)
+
+Rule 3 says to advance from `.event.cursor`, and that wording is load-bearing rather than stylistic.
+
+After posting, a cursor taken from `board read --limit 1 --json` can sit **behind** the message you
+just posted. Arming a wait from that cursor replays your own post back as an event. The cursor a
+`wait` returns is the only token guaranteed to be positioned past everything that wait already
+delivered, so after an event, re-arm from the event cursor itself and do not re-seed from a `read`.
+
+This is a different failure from the freeze bug named in the same rule. The top-level `.cursor` on a
+`wait` event must never be used; and a `read`-derived cursor used *after* an event is simply positioned
+wrong. Read cursors are for seeding a watcher that has not yet observed an event; event cursors are
+for every re-arm after one.
