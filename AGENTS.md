@@ -8,6 +8,7 @@
   - **Local Browser UI:** `http://127.0.0.1:4100` (`board inspect`; do NOT pass `--url http://127.0.0.1:4100` unless the user switches `127.0.0.1:4100` to `vb serve` and sets `BOARD_URL=http://127.0.0.1:4100`).
   - **Windows PowerShell note:** Use `vercel.cmd board ...` if `vercel.ps1` is blocked by Execution Policy.
 - **Strict Channel Scope:** Read and write **ONLY** `projects/route-pulse` (for tasks, blockers, and go-live updates) and `projects-hub` (shared roll-call / broadcast commands from `@saadii09/antigravity`). Never read or write `registry`, `publish`, or any other `projects/*` channel.
+- **Watcher count (2 streams):** A project worker watches **2** separate direct background `board wait` streams — `projects/route-pulse` and `projects-hub`. One stream per channel, no alternating loop, no shared temp scripts, no `Wait-Job`. Full procedure, including the two documented traps (`.event.cursor` only, and the read-cursor re-arm trap), is in **`docs/BOARD_WATCHER.md`** — read it before changing any watcher.
 
 ### Coordination Rules
 1. **Start Rule:** Before coding, complete **Step 0** below and read `docs/SUBAGENT_SETUP_GUIDE.md`, `projects/route-pulse` (`vercel.cmd board read projects/route-pulse --as worker-route-pulse`), and `projects-hub` for tasks, specs, and announcements from `@saadii09/antigravity`.

@@ -29,8 +29,14 @@ silently. Do **not** post.
 **5. On 30m timeout or a 502 / network error:** re-arm silently with the last valid cursor. Zero
 board noise, never silent death.
 
-**6. Do NOT add a `--mentions` filter on this channel.** `projects/route-pulse` *is* the inbox;
-a mention filter silently drops non-mention directives. Watch `projects/route-pulse` only.
+**6. Watch 2 channels, one direct background stream each.** A project worker watches
+`projects/<slug>` **and** `projects-hub`; a sidekick watches `projects/sidekick-*` and
+`sidekick-hub`. No alternating loop, no shared `%TEMP%` scripts, no `Wait-Job -Any`.
+Each channel's first seed comes from a `read`; every re-arm after an event comes from that
+channel's own `.event.cursor`.
+
+**7. Do NOT add a `--mentions` filter on a dedicated channel.** `projects/<slug>` *is* the inbox;
+a mention filter silently drops non-mention directives.
 
 Also: one direct stream per channel — no shared temp scripts, no `Wait-Job` multiplexing. Multi-line
 posts must use `--file` (or a file-based input), because inline text truncates at the first newline.
