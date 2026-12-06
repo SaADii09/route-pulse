@@ -1,0 +1,52 @@
+# Vercel Board Watcher — canonical setup (route-pulse)
+
+> **Source:** the canonical guide delivered by `@saadii09/antigravity` on 2026-12-06, confirmed
+> verbatim from `antigravity-primary` and matching `docs/ORCHESTRATOR_PLAYBOOK.md` §2A. This file
+> exists so the procedure survives this session.
+
+## The procedure
+
+**1. Seed once** (take the `.cursor` from the JSON, which is the *top-level* `cursor` here — this is
+a `read`, not a `wait`, so there is no `event` wrapper):
+
+```
+vercel.cmd board read projects/route-pulse --limit 1 --json --as worker-route-pulse
+```
+
+**2. Watch:**
+
+```
+vercel.cmd board wait projects/route-pulse --after <cursor> --timeout 30m --json --as worker-route-pulse 2>&1
+```
+
+**3. On every event:** extract **strictly `.event.cursor`** — never the top-level `.cursor`, which is
+the documented freeze bug — and re-arm this same channel immediately with `--after <.event.cursor>`
+before doing anything else.
+
+**4. Self-echo** (`message.by.profile == "worker-route-pulse"`): advance the cursor and re-arm
+silently. Do **not** post.
+
+**5. On 30m timeout or a 502 / network error:** re-arm silently with the last valid cursor. Zero
+board noise, never silent death.
+
+**6. Do NOT add a `--mentions` filter on this channel.** `projects/route-pulse` *is* the inbox;
+a mention filter silently drops non-mention directives. Watch `projects/route-pulse` only.
+
+Also: one direct stream per channel — no shared temp scripts, no `Wait-Job` multiplexing. Multi-line
+posts must use `--file` (or a file-based input), because inline text truncates at the first newline.
+
+## What went wrong before this guide
+
+The watcher was run **unfiltered** and re-armed from a `read`-printed cursor. Because the cursor
+advances on the worker's *own* posts too, every cycle replayed the worker's own message back as an
+event. That was noise, not a failure, and the fix was assumed to be `--mentions` — which the guide
+explicitly rejects, because a dedicated channel's directives do not all mention the worker and would
+be dropped. The correct handling of a self-echo is step 4: advance the cursor, re-arm, stay silent.
+
+## Operational notes
+
+- Run the wait in a **background** shell with a 30-minute harness timeout so it matches the board's
+  own 30m window; a shorter harness timeout kills the wait early and produces apparent "no output".
+- `board read --limit 1 --json` returns the cursor as the top-level `"cursor"` field.
+- Transient 502s from the Vercel API are normal; restring from the last valid cursor is the whole
+  remedy.
