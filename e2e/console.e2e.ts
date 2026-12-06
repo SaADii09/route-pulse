@@ -237,3 +237,74 @@ test.describe("RoutePulse console (live backends)", () => {
     expect(body.error).toBe("not_found");
   });
 });
+
+// --- Responsive: the document must never scroll sideways -----------------
+//
+// The playbook's Stage 3 exit condition is
+// `document.documentElement.scrollWidth <= window.innerWidth` on every
+// viewport. Nothing in this suite checked it before, which meant a layout
+// that overflowed at 375 would pass every assertion above and still be
+// broken on a phone. Each case below drives a REAL route first: an empty page
+// cannot overflow, so an empty page would prove nothing.
+
+test.describe("Responsive layout — zero horizontal overflow", () => {
+  const VIEWPORTS = [
+    { name: "mobile-375", width: 375, height: 812 },
+    { name: "tablet-768", width: 768, height: 1024 },
+    { name: "laptop-1280", width: 1280, height: 800 },
+    { name: "desktop-1440", width: 1440, height: 900 },
+  ] as const;
+
+  for (const vp of VIEWPORTS) {
+    test(`no horizontal overflow at ${vp.name}`, async ({ page, request }) => {
+      await resetClosures(request);
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto("/");
+
+      // Populate the KPI rail, the map and the route summary with real data.
+      await page.fill("#route-source", "0");
+      await page.fill("#route-target", "7");
+      await page.click("#route-go");
+      await expect(page.locator("#route-panel .route-metrics")).toContainText("Duration:", {
+        timeout: 15_000,
+      });
+      await expect(page.locator("#route-panel .route-summary")).toContainText("Node 0");
+
+      const routeOverflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(routeOverflow.scrollWidth).toBeLessThanOrEqual(routeOverflow.innerWidth);
+
+      // Then populate the benchmark tables, the widest thing on the page.
+      await page.fill("#bench-source", "0");
+      await page.fill("#bench-target", "7");
+      await page.click("#bench-run");
+      await expect(page.locator("#bench-panel .bench-row")).toHaveCount(3, { timeout: 30_000 });
+
+      const result = await page.evaluate(() => {
+        const offenders = Array.from(document.querySelectorAll<HTMLElement>("*"))
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.right > window.innerWidth + 1;
+          })
+          .slice(0, 5)
+          .map((el) => {
+            const cls =
+              typeof el.className === "string" && el.className.length > 0
+                ? `.${el.className.split(" ")[0]}`
+                : "";
+            return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${cls}`;
+          });
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          offenders,
+        };
+      });
+
+      expect(result.offenders).toEqual([]);
+      expect(result.scrollWidth).toBeLessThanOrEqual(result.innerWidth);
+    });
+  }
+});
